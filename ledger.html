@@ -1216,6 +1216,10 @@
             </div>
             <div id="modalTxSummary" class="app-subtle border app-border p-4 space-y-2 text-[13.5px]"></div>
             <div class="space-y-1.5">
+                <label for="txCategorySelect" class="block text-[13px] font-medium t-muted">카테고리 (대분류)</label>
+                <select id="txCategorySelect" class="app-control border w-full px-3.5 py-2.5 text-[14px]"></select>
+            </div>
+            <div class="space-y-1.5">
                 <label for="overrideSelect" class="block text-[13px] font-medium t-muted">분류 재지정</label>
                 <select id="overrideSelect" class="app-control border w-full px-3.5 py-2.5 text-[14px]">
                     <option value="auto">자동 정제 규칙 따르기</option>
@@ -3888,6 +3892,15 @@
                     <div class="flex justify-between gap-3"><span class="t-subtle">금액</span><span class="font-semibold tabular-nums ${tx.금액 < 0 ? "t-neg" : "t-pos"}">${fmtWon(tx.금액, true)}</span></div>
                     <div class="pt-2.5 border-t app-border"><span class="t-subtle block text-[12px] mb-0.5">정제 사유</span><span class="font-medium t-accent">${esc(tx.정제사유)}</span></div>
                 `;
+                const catSel = document.getElementById("txCategorySelect");
+                if (catSel) {
+                    const curCat = tx.실효대분류 || tx.대분류 || "미분류";
+                    const cats = getAvailableCategories(all);
+                    if (curCat && !cats.includes(curCat)) cats.unshift(curCat);
+                    catSel.innerHTML = cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+                    catSel.value = curCat;
+                    catSel.dataset.initial = curCat;
+                }
                 document.getElementById("overrideSelect").value = state.overrides[txId] || "auto";
                 renderTxModalTags(txId);
                 document.getElementById("newTagInput").value = "";
@@ -4576,8 +4589,19 @@
                 document.getElementById("saveOverrideBtn").addEventListener("click", () => {
                     if (!activeModalTxId) return;
                     const val = document.getElementById("overrideSelect").value;
-                    if (val === "auto") delete state.overrides[activeModalTxId];
-                    else state.overrides[activeModalTxId] = val;
+                    const catSel = document.getElementById("txCategorySelect");
+                    const newCat = catSel ? catSel.value : "";
+                    const initCat = catSel ? (catSel.dataset.initial || "") : "";
+                    const rawTx = state.transactions.find((t) => t.거래ID === activeModalTxId);
+                    if (rawTx && newCat && newCat !== initCat) {
+                        rawTx.대분류 = newCat;
+                    }
+                    // 기존 '결혼' 보정이 다른 카테고리로 옮긴 값을 다시 덮어쓰지 않도록 해제
+                    if (val === "auto" || (val === "결혼" && newCat && newCat !== initCat && newCat !== "결혼")) {
+                        delete state.overrides[activeModalTxId];
+                    } else {
+                        state.overrides[activeModalTxId] = val;
+                    }
                     saveState();
                     document.getElementById("txDetailDialog").close();
                     renderAll();
