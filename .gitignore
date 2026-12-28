@@ -1,0 +1,14 @@
+primary_data/
+secondary_data/
+intermediate_results/
+interim_reports/
+pdfs/
+visualizations/
+md/
+scripts/
+*.csv
+*.xlsx
+*.xls
+*.json
+.env
+.env.*
