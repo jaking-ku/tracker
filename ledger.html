@@ -664,14 +664,17 @@
 
                 <!-- 탭 1 (기본): 홈 · 소비패턴 -->
                 <section role="tabpanel" id="panelOverview" aria-labelledby="tabBtnOverview" class="space-y-5">
-                    <!-- 대표 카드: 이번 달 남은 돈 -->
+                    <!-- 대표 카드: 이번 달 저축 예상 금액 -->
                     <div id="heroRemainingCard" class="hero-card p-5 sm:p-6 space-y-3">
                         <div class="flex items-center justify-between gap-2">
-                            <p id="heroTitle" class="text-[13.5px] font-medium t-muted">이번 달 남은 돈</p>
-                            <button type="button" id="toggleBudgetEditorBtn" class="text-[12.5px] font-medium t-subtle hover:t-ink px-2.5 py-1 rounded-full whitespace-nowrap">예산 설정</button>
+                            <div class="flex items-center gap-1 min-w-0">
+                                <p id="heroTitle" class="text-[13.5px] font-medium t-muted">이번 달 저축 예상 금액</p>
+                                <button type="button" class="help-tip-btn shrink-0" data-term="expectedSave" aria-label="저축 예상 금액 설명">?</button>
+                            </div>
+                            <button type="button" id="toggleBudgetEditorBtn" class="text-[12.5px] font-medium t-subtle hover:t-ink px-2.5 py-1 rounded-full whitespace-nowrap shrink-0">예산 참고</button>
                         </div>
                         <p id="heroAmount" class="text-[32px] sm:text-[36px] font-bold tracking-tight t-ink tabular-nums leading-none">0원</p>
-                        <p id="heroSub" class="text-[13px] t-muted truncate tabular-nums"></p>
+                        <p id="heroSub" class="text-[13px] t-muted leading-snug tabular-nums"></p>
                         <div class="w-full h-2.5 hero-track rounded-full overflow-hidden">
                             <div id="budgetProgressBar" class="h-full rounded-full hero-bar transition-all duration-500" style="width:0%;"></div>
                         </div>
@@ -1533,6 +1536,7 @@
             }
 
             const TERM_HELP = {
+                expectedSave: { title: "저축 예상 금액", body: "실질 수입에서 소비와 이번 달 남은 고정결제를 빼고 실제로 모을 수 있는 금액(정기 저축 + 남는 현금)입니다." },
                 income: { title: "실질 수입", body: "적금 만기, 본인 계좌 이동을 뺀 실제로 들어온 돈입니다." },
                 consumption: { title: "정제 순수 소비", body: "가승인 취소 상계, 카드대금, 회사 법인카드 실비를 뺀 실제 쓴 돈입니다." },
                 surplus: { title: "현금흐름 잉여", body: "실질 수입에서 소비와 저축 · 투자를 빼고 실제로 남은 돈입니다." }
@@ -2432,31 +2436,60 @@
             function renderBudgetTracker(curSum) {
                 const budget = Math.max(0, Number(state.monthlyBudget) || 0);
                 const actual = curSum.totalCons;
-                const mult = state.selectedMonth === "all" ? Math.max(1, getMonths().length) : 1;
+                const months = getMonths();
+                const latestMonth = months.length ? months[months.length - 1] : null;
+                const isAll = state.selectedMonth === "all";
+                const isLatest = !isAll && state.selectedMonth === latestMonth;
+                const mult = isAll ? Math.max(1, months.length) : 1;
                 const totalBudget = budget * mult;
-                const remain = totalBudget - actual;
                 const pct = totalBudget > 0 ? Math.round((actual / totalBudget) * 100) : 0;
 
                 const ref = getRefDate();
-                const upcomingCnt = (state.fixedExpenses || [])
-                    .filter((x) => x.상태 !== "해지" && computeNextPayDate(x.결제일, ref).isThisMonth).length;
+                const upcomingFixedSum = (state.fixedExpenses || [])
+                    .filter((x) => x.그룹 === "확정고정비" && x.상태 !== "해지" && computeNextPayDate(x.결제일, ref).isThisMonth)
+                    .reduce((s, x) => s + (Number(x.월금액) || 0), 0);
+
+                // 최신 월은 남은 확정고정비까지 반영한 예상 저축액, 지난 달과 전체는 확정 저축액
+                const displaySave = isLatest
+                    ? (curSum.realInc - curSum.totalCons - upcomingFixedSum)
+                    : (curSum.realInc - curSum.totalCons);
+                const savePct = curSum.realInc > 0 ? Math.round((displaySave / curSum.realInc) * 100) : 0;
+                const eventTag = state.excludeEvents ? " · 이벤트 제외" : "";
 
                 document.getElementById("monthlyBudgetInput").value = budget;
-                document.getElementById("heroTitle").textContent = state.selectedMonth === "all" ? `전체 ${mult}개월 남은 예산` : "이번 달 남은 돈";
+                const mLabel = isAll
+                    ? `전체 ${mult}개월 총 저축 금액`
+                    : (isLatest ? "이번 달 저축 예상 금액" : `${Number(state.selectedMonth.slice(5))}월 총 저축 금액`);
+                document.getElementById("heroTitle").textContent = mLabel;
 
                 const heroCard = document.getElementById("heroRemainingCard");
-                if (heroCard) heroCard.classList.toggle("is-warn", remain < 0);
+                if (heroCard) heroCard.classList.toggle("is-warn", displaySave < 0);
 
                 const heroAmt = document.getElementById("heroAmount");
-                heroAmt.textContent = remain >= 0 ? fmtWon(remain) : `${fmtWon(Math.abs(remain))} 초과`;
-                heroAmt.className = `text-[32px] sm:text-[36px] font-bold tracking-tight tabular-nums leading-none ${remain >= 0 ? "t-ink" : "t-neg"}`;
+                heroAmt.textContent = fmtWon(displaySave, true);
+                heroAmt.className = `text-[32px] sm:text-[36px] font-bold tracking-tight tabular-nums leading-none ${displaySave > 0 ? "t-pos" : (displaySave < 0 ? "t-neg" : "t-ink")}`;
 
-                document.getElementById("heroSub").textContent =
-                    `예산의 ${fmtPct(pct)} 사용 · 남은 결제 ${upcomingCnt}건` + (state.excludeEvents ? " · 이벤트 제외" : "");
+                let subText = "";
+                if (isAll) {
+                    subText = `월평균 ${fmtWon(displaySave / mult)} · 수입의 ${fmtPct(savePct)} 저축${eventTag}`;
+                } else if (isLatest && displaySave >= 0) {
+                    subText = upcomingFixedSum > 0
+                        ? `수입의 ${fmtPct(savePct)} 저축 예상 · 남은 고정 ${fmtWon(upcomingFixedSum)} 반영${eventTag}`
+                        : `수입의 ${fmtPct(savePct)} 저축 예상 · 남은 고정결제 없음${eventTag}`;
+                } else if (isLatest) {
+                    subText = upcomingFixedSum > 0
+                        ? `수입보다 적자 예상 · 남은 고정 ${fmtWon(upcomingFixedSum)} 반영${eventTag}`
+                        : `이번 달 수입보다 소비가 많아요${eventTag}`;
+                } else if (displaySave >= 0) {
+                    subText = `수입의 ${fmtPct(savePct)} 저축 · 정기저축 ${fmtWon(curSum.savingInv)} 포함${eventTag}`;
+                } else {
+                    subText = `수입보다 ${fmtWon(Math.abs(displaySave))} 더 썼어요${eventTag}`;
+                }
+                document.getElementById("heroSub").textContent = subText;
 
                 const bar = document.getElementById("budgetProgressBar");
-                bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
-                bar.style.backgroundColor = pct > 100 ? "var(--neg)" : "var(--hero-bar)";
+                bar.style.width = displaySave < 0 ? "100%" : `${Math.min(100, Math.max(0, savePct))}%`;
+                bar.style.backgroundColor = displaySave < 0 ? "var(--neg)" : "var(--pos)";
 
                 const badge = document.getElementById("budgetStatusBadge");
                 if (pct > 100) {
