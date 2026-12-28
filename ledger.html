@@ -3885,7 +3885,12 @@
                     if (/쿠팡|쿠페이/.test(desc)) return "쿠팡";
                     if (/무신사|MUSINSA/.test(descUpper)) return "무신사";
                     if (/APPLE|애플/.test(descUpper) || sub === "앱스토어") return "Apple · 앱스토어";
-                    if (descUpper.includes("ALIPAY")) return "ALIPAY 정기결제";
+                    if (descUpper.includes("ALIPAY")) {
+                        const absAmt = Math.abs(Number(r.금액) || 0);
+                        if (absAmt === 5500) return "TVING 구독료";
+                        if (absAmt === 7300) return "Google One 학생 요금제";
+                        return "ALIPAY 정기결제";
+                    }
                     if (descUpper.includes("META")) return "META 스토어";
                     if (desc.includes("코스트코")) return "코스트코";
                     if (desc.includes("스타필드")) return "스타필드";
@@ -3927,7 +3932,12 @@
                     return sub && sub !== "미분류" ? sub : "기타 금융";
                 }
 
-                if (catFilter === "문화/여가" && descUpper.includes("ALIPAY")) return "ALIPAY 정기결제";
+                if (catFilter === "문화/여가" && descUpper.includes("ALIPAY")) {
+                    const absAmt = Math.abs(Number(r.금액) || 0);
+                    if (absAmt === 5500) return "TVING 구독료";
+                    if (absAmt === 7300) return "Google One 학생 요금제";
+                    return "ALIPAY 정기결제";
+                }
 
                 return sub && sub !== "미분류" ? sub : "기타";
             }
