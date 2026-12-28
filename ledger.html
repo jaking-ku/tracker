@@ -480,6 +480,23 @@
             color: var(--accent-text);
             font-weight: 600;
         }
+        .tx-drop-target {
+            outline: 2px dashed var(--accent);
+            outline-offset: -2px;
+            background-color: var(--accent-soft) !important;
+            border-radius: var(--radius-inner);
+        }
+        .tx-dragging-src { opacity: 0.4; }
+        #txDragGhost {
+            position: fixed;
+            left: 0;
+            top: 0;
+            z-index: 9999;
+            pointer-events: none;
+            max-width: 260px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
+        }
+        .tx-drag-handle { touch-action: none; cursor: grab; }
         .help-tip-btn {
             width: 22px;
             height: 22px;
@@ -974,12 +991,13 @@
 
                         <div class="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
                             <span id="filteredSummaryBadge" class="font-semibold t-ink tabular-nums whitespace-nowrap"></span>
-                            <div class="flex items-center gap-1.5 shrink-0">
+                            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                                 <button type="button" id="txSelectModeBtn" aria-pressed="false" class="btn-secondary px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap">선택</button>
                                 <div class="theme-seg" role="group" aria-label="거래 내역 보기 모드">
                                     <button type="button" id="txViewGroupedBtn" aria-pressed="false" class="!px-2.5 !py-1 !text-[12px]">커튼</button>
                                     <button type="button" id="txViewFlatBtn" aria-pressed="true" class="!px-2.5 !py-1 !text-[12px]">목록</button>
                                 </div>
+                                <button type="button" id="txAddSubgroupBtn" class="btn-secondary px-2.5 py-1.5 text-[12px] font-medium hidden whitespace-nowrap">+ 분류</button>
                                 <button type="button" id="txToggleAllBtn" class="btn-secondary px-2.5 py-1.5 text-[12px] font-medium hidden whitespace-nowrap">모두 펼치기</button>
                             </div>
                         </div>
@@ -1318,23 +1336,26 @@
         </form>
     </dialog>
 
-    <!-- 세부분류(커튼) 제목 바꾸기 다이얼로그 -->
+    <!-- 세부분류(커튼) 만들기 · 제목 바꾸기 · 없애기 다이얼로그 -->
     <datalist id="txSubgroupDatalist"></datalist>
     <dialog id="subgroupRenameDialog" class="w-[92vw] max-w-sm shadow-2xl">
         <form method="dialog" class="p-5 space-y-4">
             <div class="flex items-center justify-between">
-                <h3 class="text-[17px] font-bold t-ink">분류 제목 바꾸기</h3>
+                <h3 id="subgroupRenameModalTitle" class="text-[17px] font-bold t-ink">분류 제목 바꾸기</h3>
                 <button type="submit" aria-label="닫기" class="w-9 h-9 rounded-full flex items-center justify-center t-subtle hover:t-ink">
                     <span class="material-symbols-outlined text-[20px]">close</span>
                 </button>
             </div>
             <div class="space-y-2">
-                <label for="subgroupRenameInput" class="block text-[13px] font-medium t-muted">새 분류 제목</label>
-                <input type="text" id="subgroupRenameInput" maxlength="30" list="txSubgroupDatalist" placeholder="예: 웨딩링 (베나 아모리스)" class="app-control border w-full px-3.5 py-2.5 text-[14px]">
+                <label for="subgroupRenameInput" class="block text-[13px] font-medium t-muted">분류 이름</label>
+                <input type="text" id="subgroupRenameInput" maxlength="30" list="txSubgroupDatalist" placeholder="예: 웨딩링, 스냅촬영" class="app-control border w-full px-3.5 py-2.5 text-[14px]">
                 <p id="subgroupRenameMeta" class="text-[12px] t-subtle"></p>
             </div>
-            <div class="flex items-center justify-between gap-2 pt-1">
-                <button type="button" id="subgroupRenameResetBtn" hidden class="btn-danger-ghost px-3 py-2 text-[12.5px] font-medium whitespace-nowrap">자동 분류로 되돌리기</button>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <div class="flex items-center gap-1">
+                    <button type="button" id="subgroupDeleteBtn" hidden class="btn-danger-ghost px-2.5 py-2 text-[12.5px] font-medium whitespace-nowrap">분류 없애기</button>
+                    <button type="button" id="subgroupRenameResetBtn" hidden class="btn-secondary px-2.5 py-2 text-[12px] font-medium whitespace-nowrap">자동 복구</button>
+                </div>
                 <div class="flex items-center gap-2 ml-auto">
                     <button type="submit" class="btn-secondary px-4 py-2 text-[13px] font-medium">취소</button>
                     <button type="button" id="subgroupRenameSaveBtn" class="btn-primary px-4 py-2 text-[13px] font-semibold">저장</button>
@@ -1510,6 +1531,7 @@
                 txSelectMode: false,
                 txSelectedIds: new Set(),
                 bulkUndoSnapshot: null,
+                subgroupUndoSnapshot: null,
                 monthlyBudget: 2500000,
                 sourceLabel: "",
                 updatedAt: "",
@@ -1523,6 +1545,7 @@
             let lastUploadSnapshot = null;
             let activeModalTxId = null;
             let activeSubgroupRename = null;
+            let txDragSuppressClickUntil = 0;
             let activeFxEditId = null;
             let activeSavedFilterEditId = null;
 
@@ -3418,7 +3441,7 @@
                 return `<span class="${cls} px-2 py-0.5 rounded-full text-[11px] font-medium">${esc(r.정제구분)}</span>${editTag}`;
             }
 
-            function txRowHtml(r, showCatMeta = true, showDate = false) {
+            function txRowHtml(r, showCatMeta = true, showDate = false, canDrag = false) {
                 const metaParts = [];
                 if (showDate) metaParts.push(r.날짜.slice(5).replace("-", "."));
                 if (showCatMeta) metaParts.push(r.실효대분류);
@@ -3430,9 +3453,15 @@
                 const checkHtml = state.txSelectMode
                     ? `<input type="checkbox" ${checked ? "checked" : ""} aria-label="거래 선택" class="app-check w-5 h-5 mt-1 shrink-0 pointer-events-none">`
                     : "";
+                const dragHandleHtml = canDrag
+                    ? `<span class="tx-drag-handle material-symbols-outlined text-[16px] t-tertiary pt-0.5 shrink-0 select-none" aria-hidden="true">drag_indicator</span>`
+                    : "";
+                const dragAttrs = canDrag
+                    ? `data-draggable-tx="1" data-tx-name="${esc(r.내용)}" data-tx-amount="${esc(fmtWon(r.금액, true))}"`
+                    : "";
                 return `
-                <div role="button" tabindex="0" data-tx-id="${esc(r.거래ID)}" class="px-4 sm:px-6 py-3.5 flex items-start justify-between gap-3 app-row-hover cursor-pointer transition ${checked && state.txSelectMode ? "app-subtle" : ""}">
-                    ${checkHtml}
+                <div role="button" tabindex="0" data-tx-id="${esc(r.거래ID)}" ${dragAttrs} class="px-4 sm:px-6 py-3.5 flex items-start justify-between gap-2.5 sm:gap-3 app-row-hover cursor-pointer transition ${checked && state.txSelectMode ? "app-subtle" : ""}">
+                    ${checkHtml}${dragHandleHtml}
                     <div class="min-w-0 flex-1">
                         <p class="font-semibold t-ink text-[14.5px] leading-snug line-clamp-2">${esc(r.내용)}</p>
                         <div class="flex flex-wrap items-center gap-1.5 mt-1 min-w-0">
@@ -3546,8 +3575,12 @@
 
                 const undoBar = document.getElementById("txBulkUndoBar");
                 if (undoBar) {
-                    undoBar.hidden = !state.bulkUndoSnapshot;
-                    if (state.bulkUndoSnapshot) {
+                    const hasBulk = Boolean(state.bulkUndoSnapshot);
+                    const hasMove = Boolean(state.subgroupUndoSnapshot);
+                    undoBar.hidden = !hasBulk && !hasMove;
+                    if (hasMove) {
+                        document.getElementById("txBulkUndoText").textContent = `'${state.subgroupUndoSnapshot.txName}'을 '${state.subgroupUndoSnapshot.targetGroup}'(으)로 옮겼어요`;
+                    } else if (hasBulk) {
                         document.getElementById("txBulkUndoText").textContent = `${state.bulkUndoSnapshot.items.length}건 카테고리를 '${state.bulkUndoSnapshot.targetCat}'으로 바꿨어요`;
                     }
                 }
@@ -3625,6 +3658,7 @@
             function bindTxRowClicks(root) {
                 root.querySelectorAll("[data-tx-id]").forEach((el) => {
                     const handler = () => {
+                        if (Date.now() < txDragSuppressClickUntil) return;
                         const id = el.getAttribute("data-tx-id");
                         if (state.txSelectMode) {
                             if (state.txSelectedIds.has(id)) state.txSelectedIds.delete(id);
@@ -3645,9 +3679,14 @@
                 });
             }
 
-            // 커튼 세부분류 사용자 지정 제목 (overrides.__txSubgroupOverrides에 저장해 기존 동기화·재업로드와 호환)
+            // 커튼 세부분류 사용자 지정 제목 및 빈 커스텀 분류 (overrides에 보관해 기존 동기화·재업로드와 호환)
             function getTxSubgroupMap() {
                 const raw = state.overrides && state.overrides.__txSubgroupOverrides;
+                return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+            }
+
+            function getCustomSubgroupsMap() {
+                const raw = state.overrides && state.overrides.__customSubgroups;
                 return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
             }
 
@@ -3661,18 +3700,163 @@
                         if (lbl) set.add(lbl);
                     }
                 }
+                const customList = catName !== "all" ? getCustomSubgroupsMap()[catName] : null;
+                if (Array.isArray(customList)) {
+                    for (const name of customList) {
+                        if (typeof name === "string" && name.trim()) set.add(name.trim());
+                    }
+                }
                 dl.innerHTML = Array.from(set).sort((a, b) => a.localeCompare(b, "ko")).map((s) => `<option value="${esc(s)}"></option>`).join("");
             }
 
+            function openSubgroupCreateModal(catFilter) {
+                if (!catFilter || catFilter === "all") return;
+                activeSubgroupRename = { mode: "create", label: "", txIds: [], catFilter };
+                populateTxSubgroupDatalist(catFilter, getClassified());
+                document.getElementById("subgroupRenameModalTitle").textContent = "새 분류 만들기";
+                document.getElementById("subgroupRenameInput").value = "";
+                document.getElementById("subgroupRenameMeta").textContent = `'${catFilter}' 안에 새 커튼 분류를 만듭니다. 거래를 꾹 누르거나 끌어 옮길 수 있어요.`;
+                document.getElementById("subgroupDeleteBtn").hidden = true;
+                document.getElementById("subgroupRenameResetBtn").hidden = true;
+                document.getElementById("subgroupRenameDialog").showModal();
+            }
+
             function openSubgroupRenameModal(label, items, catFilter) {
-                activeSubgroupRename = { label, txIds: items.map((x) => x.거래ID), catFilter };
+                activeSubgroupRename = { mode: "rename", label, txIds: items.map((x) => x.거래ID), catFilter };
                 const map = getTxSubgroupMap();
                 const hasCustom = activeSubgroupRename.txIds.some((id) => Boolean(map[id]));
                 populateTxSubgroupDatalist(catFilter, getClassified());
+                document.getElementById("subgroupRenameModalTitle").textContent = "분류 제목 바꾸기";
                 document.getElementById("subgroupRenameInput").value = label;
-                document.getElementById("subgroupRenameMeta").textContent = `선택한 ${items.length}건의 분류 제목을 바꿉니다. 기존 제목을 입력하면 그 그룹과 합쳐집니다.`;
+                document.getElementById("subgroupRenameMeta").textContent = items.length > 0
+                    ? `선택한 ${items.length}건의 분류 제목을 바꿉니다. 기존 제목을 입력하면 그 그룹과 합쳐집니다.`
+                    : "빈 사용자 분류입니다. 이름을 바꾸거나 없앨 수 있어요.";
+                document.getElementById("subgroupDeleteBtn").hidden = false;
                 document.getElementById("subgroupRenameResetBtn").hidden = !hasCustom;
                 document.getElementById("subgroupRenameDialog").showModal();
+            }
+
+            function moveTxToSubgroup(txId, targetGroup, fromGroup, txName) {
+                if (!txId || !targetGroup || targetGroup === fromGroup) return;
+                if (!state.overrides.__txSubgroupOverrides || typeof state.overrides.__txSubgroupOverrides !== "object") {
+                    state.overrides.__txSubgroupOverrides = {};
+                }
+                const prevSub = Object.prototype.hasOwnProperty.call(state.overrides.__txSubgroupOverrides, txId)
+                    ? state.overrides.__txSubgroupOverrides[txId]
+                    : undefined;
+                state.overrides.__txSubgroupOverrides[txId] = targetGroup;
+                state.txOpenGroups.add(targetGroup);
+                state.bulkUndoSnapshot = null;
+                state.subgroupUndoSnapshot = { txId, prevSub, txName, targetGroup };
+                saveState();
+                renderAll();
+            }
+
+            function bindTxDragDrop(container) {
+                let session = null;
+                const clearDrop = () => {
+                    container.querySelectorAll(".tx-drop-target").forEach((el) => el.classList.remove("tx-drop-target"));
+                };
+                const removeGhost = () => {
+                    const g = document.getElementById("txDragGhost");
+                    if (g) g.remove();
+                };
+                const preventTouchScroll = (e) => {
+                    if (session && session.active) e.preventDefault();
+                };
+                const finishDrag = (ev, cancelled) => {
+                    if (!session) return;
+                    const s = session;
+                    session = null;
+                    if (s.timer) clearTimeout(s.timer);
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                    window.removeEventListener("pointercancel", onCancel);
+                    window.removeEventListener("touchmove", preventTouchScroll);
+                    clearDrop();
+                    removeGhost();
+                    s.row.classList.remove("tx-dragging-src");
+                    if (s.active) {
+                        txDragSuppressClickUntil = Date.now() + 200;
+                        if (!cancelled && ev) {
+                            const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+                            const tgtEl = hit ? hit.closest(".fx-curtain-group") : null;
+                            const tgtGroup = tgtEl ? tgtEl.getAttribute("data-tx-group") : "";
+                            if (tgtGroup && tgtGroup !== s.fromGroup) {
+                                moveTxToSubgroup(s.txId, tgtGroup, s.fromGroup, s.txName);
+                            }
+                        }
+                    }
+                };
+                const startDrag = (ev) => {
+                    if (!session || session.active) return;
+                    session.active = true;
+                    session.row.classList.add("tx-dragging-src");
+                    if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+                    const ghost = document.createElement("div");
+                    ghost.id = "txDragGhost";
+                    ghost.className = "app-card px-3.5 py-2.5 flex items-center gap-2 text-[13px] font-semibold t-ink";
+                    ghost.innerHTML = `<span class="truncate max-w-[160px]">${esc(session.txName)}</span><span class="tabular-nums t-accent shrink-0">${esc(session.txAmt)}</span>`;
+                    ghost.style.transform = `translate3d(${Math.max(8, ev.clientX + 12)}px, ${Math.max(8, ev.clientY - 24)}px, 0)`;
+                    document.body.appendChild(ghost);
+                    window.addEventListener("touchmove", preventTouchScroll, { passive: false });
+                };
+                const onMove = (ev) => {
+                    if (!session) return;
+                    const dx = ev.clientX - session.startX;
+                    const dy = ev.clientY - session.startY;
+                    const dist = Math.hypot(dx, dy);
+                    if (!session.active) {
+                        if (session.immediate) {
+                            if (dist >= 8) startDrag(ev);
+                        } else if (dist >= 10) {
+                            finishDrag(null, true);
+                        }
+                        return;
+                    }
+                    const ghost = document.getElementById("txDragGhost");
+                    if (ghost) {
+                        ghost.style.transform = `translate3d(${Math.max(8, Math.min(window.innerWidth - 180, ev.clientX + 12))}px, ${Math.max(8, Math.min(window.innerHeight - 52, ev.clientY - 24))}px, 0)`;
+                    }
+                    if (ev.clientY < 64) window.scrollBy(0, -8);
+                    else if (ev.clientY > window.innerHeight - 64) window.scrollBy(0, 8);
+                    clearDrop();
+                    const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+                    const tgtEl = hit ? hit.closest(".fx-curtain-group") : null;
+                    if (tgtEl && tgtEl.getAttribute("data-tx-group") !== session.fromGroup) {
+                        tgtEl.classList.add("tx-drop-target");
+                    }
+                };
+                const onUp = (ev) => finishDrag(ev, false);
+                const onCancel = () => finishDrag(null, true);
+
+                container.querySelectorAll("[data-draggable-tx='1']").forEach((row) => {
+                    row.addEventListener("pointerdown", (ev) => {
+                        if (ev.pointerType === "mouse" && ev.button !== 0) return;
+                        const fromEl = row.closest(".fx-curtain-group");
+                        if (!fromEl) return;
+                        const immediate = ev.pointerType === "mouse" || Boolean(ev.target.closest(".tx-drag-handle"));
+                        session = {
+                            row,
+                            txId: row.getAttribute("data-tx-id"),
+                            txName: row.getAttribute("data-tx-name") || "",
+                            txAmt: row.getAttribute("data-tx-amount") || "",
+                            fromGroup: fromEl.getAttribute("data-tx-group") || "",
+                            startX: ev.clientX,
+                            startY: ev.clientY,
+                            immediate,
+                            active: false,
+                            timer: null
+                        };
+                        if (!immediate) {
+                            const downEv = { clientX: ev.clientX, clientY: ev.clientY };
+                            session.timer = setTimeout(() => startDrag(downEv), 320);
+                        }
+                        window.addEventListener("pointermove", onMove);
+                        window.addEventListener("pointerup", onUp);
+                        window.addEventListener("pointercancel", onCancel);
+                    });
+                });
             }
 
             function deriveTxSubgroup(r, catFilter, ignoreCustom = false) {
@@ -3782,10 +3966,13 @@
                 const flatWrap = document.getElementById("txFlatWrap");
                 const groupWrap = document.getElementById("txGroupsContainer");
                 const toggleAllBtn = document.getElementById("txToggleAllBtn");
+                const addSubBtn = document.getElementById("txAddSubgroupBtn");
+                const catVal = (document.getElementById("txCategoryFilter") || {}).value || "all";
                 if (gBtn) gBtn.setAttribute("aria-pressed", isGrouped ? "true" : "false");
                 if (fBtn) fBtn.setAttribute("aria-pressed", isGrouped ? "false" : "true");
                 if (flatWrap) flatWrap.classList.toggle("hidden", isGrouped);
                 if (groupWrap) groupWrap.classList.toggle("hidden", !isGrouped);
+                if (addSubBtn) addSubBtn.classList.toggle("hidden", !(isGrouped && catVal !== "all"));
                 if (toggleAllBtn) {
                     toggleAllBtn.classList.toggle("hidden", !isGrouped);
                     if (isGrouped) {
@@ -3847,6 +4034,16 @@
                         if (!groupMap.has(label)) groupMap.set(label, []);
                         groupMap.get(label).push(r);
                     }
+                    if (catFilter !== "all") {
+                        const customList = getCustomSubgroupsMap()[catFilter];
+                        if (Array.isArray(customList)) {
+                            for (const name of customList) {
+                                if (typeof name === "string" && name.trim() && !groupMap.has(name.trim())) {
+                                    groupMap.set(name.trim(), []);
+                                }
+                            }
+                        }
+                    }
                     const groups = Array.from(groupMap.entries()).map(([label, items]) => {
                         const gNet = items.reduce((s, x) => s + x.금액, 0);
                         const absSum = Math.abs(gNet);
@@ -3865,7 +4062,10 @@
                             const sharePct = totalAbs > 0 ? Math.round((g.absSum / totalAbs) * 100) : 0;
                             const amtText = g.netSum < 0 ? fmtWon(-g.netSum) : (g.netSum > 0 ? fmtWon(g.netSum, true) : "0원");
                             const amtCls = g.netSum > 0 ? "t-pos" : "t-ink";
-                            const rowsHtml = g.items.map((r) => txRowHtml(r, catFilter === "all", true)).join("");
+                            const canDragRow = catFilter !== "all" && !state.txSelectMode;
+                            const rowsHtml = g.items.length
+                                ? g.items.map((r) => txRowHtml(r, catFilter === "all", true, canDragRow)).join("")
+                                : `<p class="px-4 sm:px-6 py-4 text-[12.5px] t-subtle">여기로 거래를 끌어다 놓으세요.</p>`;
                             const renameBtnHtml = catFilter !== "all"
                                 ? `<button type="button" class="fx-subgroup-rename-btn w-8 h-8 rounded-lg flex items-center justify-center t-subtle hover:t-ink shrink-0" data-tx-group="${esc(g.label)}" aria-label="분류 제목 수정" title="분류 제목 수정"><span class="material-symbols-outlined text-[16px]">edit</span></button>`
                                 : "";
@@ -3920,6 +4120,7 @@
                             }
                         });
                         bindTxRowClicks(container);
+                        if (catFilter !== "all" && !state.txSelectMode) bindTxDragDrop(container);
                     }
 
                     document.getElementById("txPageInfo").textContent = `분류 ${groups.length}개 · 전체 ${filtered.length}건`;
@@ -5097,6 +5298,16 @@
                     renderAll();
                 });
                 document.getElementById("txBulkUndoBtn").addEventListener("click", () => {
+                    if (state.subgroupUndoSnapshot) {
+                        const snap = state.subgroupUndoSnapshot;
+                        if (!state.overrides.__txSubgroupOverrides) state.overrides.__txSubgroupOverrides = {};
+                        if (snap.prevSub === undefined) delete state.overrides.__txSubgroupOverrides[snap.txId];
+                        else state.overrides.__txSubgroupOverrides[snap.txId] = snap.prevSub;
+                        state.subgroupUndoSnapshot = null;
+                        saveState();
+                        renderAll();
+                        return;
+                    }
                     if (!state.bulkUndoSnapshot) return;
                     for (const it of state.bulkUndoSnapshot.items) {
                         const tx = state.transactions.find((t) => t.거래ID === it.txId);
@@ -5107,6 +5318,14 @@
                     renderAll();
                 });
 
+                const addSubBtn = document.getElementById("txAddSubgroupBtn");
+                if (addSubBtn) {
+                    addSubBtn.addEventListener("click", () => {
+                        const cat = document.getElementById("txCategoryFilter").value;
+                        openSubgroupCreateModal(cat);
+                    });
+                }
+
                 const sgDlg = document.getElementById("subgroupRenameDialog");
                 if (sgDlg) {
                     sgDlg.addEventListener("click", (e) => { if (e.target === sgDlg) sgDlg.close(); });
@@ -5115,16 +5334,60 @@
                     if (!activeSubgroupRename) return;
                     const newTitle = document.getElementById("subgroupRenameInput").value.trim();
                     if (!newTitle) return;
-                    if (!state.overrides.__txSubgroupOverrides || typeof state.overrides.__txSubgroupOverrides !== "object") {
-                        state.overrides.__txSubgroupOverrides = {};
+                    const { mode, label, txIds, catFilter } = activeSubgroupRename;
+                    if (!state.overrides.__customSubgroups || typeof state.overrides.__customSubgroups !== "object") {
+                        state.overrides.__customSubgroups = {};
                     }
-                    for (const id of activeSubgroupRename.txIds) {
-                        state.overrides.__txSubgroupOverrides[id] = newTitle;
-                    }
-                    if (state.txOpenGroups.has(activeSubgroupRename.label)) {
-                        state.txOpenGroups.delete(activeSubgroupRename.label);
+                    const prevList = Array.isArray(state.overrides.__customSubgroups[catFilter])
+                        ? state.overrides.__customSubgroups[catFilter]
+                        : [];
+                    if (mode === "create") {
+                        if (!prevList.includes(newTitle)) {
+                            state.overrides.__customSubgroups[catFilter] = [...prevList, newTitle];
+                        }
                         state.txOpenGroups.add(newTitle);
+                    } else {
+                        if (!state.overrides.__txSubgroupOverrides || typeof state.overrides.__txSubgroupOverrides !== "object") {
+                            state.overrides.__txSubgroupOverrides = {};
+                        }
+                        for (const id of txIds) {
+                            state.overrides.__txSubgroupOverrides[id] = newTitle;
+                        }
+                        if (prevList.includes(label)) {
+                            const updated = prevList.map((n) => (n === label ? newTitle : n));
+                            state.overrides.__customSubgroups[catFilter] = Array.from(new Set(updated));
+                        }
+                        if (state.txOpenGroups.has(label)) {
+                            state.txOpenGroups.delete(label);
+                            state.txOpenGroups.add(newTitle);
+                        }
                     }
+                    activeSubgroupRename = null;
+                    saveState();
+                    sgDlg.close();
+                    renderAll();
+                });
+                document.getElementById("subgroupDeleteBtn").addEventListener("click", () => {
+                    if (!activeSubgroupRename || activeSubgroupRename.mode !== "rename") return;
+                    const { label, txIds, catFilter } = activeSubgroupRename;
+                    const fallback = catFilter === "결혼" ? "기타 결혼 준비" : "기타";
+                    if (txIds.length > 0) {
+                        if (label === fallback) {
+                            alert("안의 거래를 먼저 다른 분류로 옮겨 주세요.");
+                            return;
+                        }
+                        if (!confirm(`'${label}' 분류를 없앨까요? 안의 거래 ${txIds.length}건은 지워지지 않고 '${fallback}' 분류로 옮겨집니다.`)) return;
+                        if (!state.overrides.__txSubgroupOverrides || typeof state.overrides.__txSubgroupOverrides !== "object") {
+                            state.overrides.__txSubgroupOverrides = {};
+                        }
+                        for (const id of txIds) {
+                            state.overrides.__txSubgroupOverrides[id] = fallback;
+                        }
+                    }
+                    if (state.overrides.__customSubgroups && Array.isArray(state.overrides.__customSubgroups[catFilter])) {
+                        state.overrides.__customSubgroups[catFilter] = state.overrides.__customSubgroups[catFilter].filter((n) => n !== label);
+                    }
+                    state.txOpenGroups.delete(label);
                     activeSubgroupRename = null;
                     saveState();
                     sgDlg.close();
