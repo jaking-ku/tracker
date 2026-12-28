@@ -70,7 +70,7 @@
             --chart-label-active: #1D1D1F;
             --dialog-backdrop: rgba(29, 29, 31, 0.36);
             --track-bg: #E5E5EA;
-            --hero-bg: #F9E5D8;
+            --hero-bg: #FFFFFF;
             --hero-track: rgba(29, 29, 31, 0.12);
             --hero-bar: #1D1D1F;
         }
@@ -118,7 +118,7 @@
             --chart-label-active: #F7F8F8;
             --dialog-backdrop: rgba(0, 0, 0, 0.72);
             --track-bg: #23252A;
-            --hero-bg: #1B1819;
+            --hero-bg: #141516;
             --hero-track: rgba(247, 248, 248, 0.14);
             --hero-bar: #5E6AD2;
         }
@@ -431,13 +431,30 @@
             -webkit-line-clamp: 2;
             -webkit-box-orient: vertical;
             overflow: hidden;
+            word-break: keep-all;
+            overflow-wrap: break-word;
         }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
         .no-scrollbar::-webkit-scrollbar { display: none; }
+        .chip-scroll-wrap { position: relative; }
+        .chip-scroll-wrap::after {
+            content: "";
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 28px;
+            pointer-events: none;
+            background: linear-gradient(to right, transparent, var(--bg-card));
+        }
         .hero-card {
             background-color: var(--hero-bg);
             border: 1px solid var(--border);
             border-radius: 22px;
+        }
+        .hero-card.is-warn {
+            background-color: var(--neg-soft);
+            border-color: var(--neg-border);
         }
         .hero-track { background-color: var(--hero-track); }
         .hero-bar { background-color: var(--hero-bar); }
@@ -768,26 +785,25 @@
                         <div id="monthlyChartDetail" class="app-subtle border app-border px-4 py-3 text-[13px] tabular-nums"></div>
                     </div>
 
-                    <!-- 핵심 요약 및 상세 진단 리포트 (접힘) -->
-                    <div id="insightsBrief" class="app-card px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-2"></div>
-
+                    <!-- 상세 자동 진단 리포트 (핵심 요약 포함 기본 접힘) -->
                     <details class="app-details app-card overflow-hidden">
                         <summary class="px-4 sm:px-6 py-4 flex items-center justify-between gap-3 app-row-hover transition">
                             <div class="flex items-center gap-2 min-w-0">
                                 <span class="material-symbols-outlined text-[20px] t-subtle shrink-0">auto_awesome</span>
-                                <span class="text-[14.5px] font-semibold t-ink truncate">상세 자동 진단 리포트 보기</span>
+                                <span class="text-[14.5px] font-semibold t-ink truncate">핵심 요약 · 자동 진단 리포트</span>
                                 <span id="reportPeriodBadge" class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums shrink-0"></span>
                             </div>
                             <span class="material-symbols-outlined text-[20px] t-subtle chevron-rot shrink-0">expand_more</span>
                         </summary>
-                        <div class="px-4 sm:px-6 pb-5 pt-3 border-t app-border">
+                        <div class="px-4 sm:px-6 pb-5 pt-3 border-t app-border space-y-3">
+                            <div id="insightsBrief" class="app-subtle border app-border px-4 py-3 flex flex-wrap items-center justify-between gap-2"></div>
                             <div id="insightsGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
                         </div>
                     </details>
                 </section>
 
                 <!-- 탭 2: 고정지출 관리 -->
-                <section role="tabpanel" id="panelFixed" aria-labelledby="tabBtnFixed" hidden class="space-y-5">
+                <section role="tabpanel" id="panelFixed" aria-labelledby="tabBtnFixed" hidden class="space-y-5 pb-20 lg:pb-0">
                     <!-- 대표 카드: 월 확정 고정비 -->
                     <div class="hero-card p-5 sm:p-6 space-y-2">
                         <p class="text-[13.5px] font-medium t-muted">월 확정 고정비</p>
@@ -810,21 +826,26 @@
 
                     <!-- 고정지출 분류 커튼 카드 -->
                     <div class="app-card overflow-hidden">
-                        <div class="px-4 sm:px-6 py-3.5 border-b app-border flex items-center justify-between gap-2">
-                            <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 min-w-0 flex-1 py-0.5">
-                                <button type="button" data-fx-filter="all" class="fx-filter-btn is-active shrink-0 whitespace-nowrap min-h-[36px]">전체</button>
-                                <button type="button" data-fx-filter="확정고정비" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">확정</button>
-                                <button type="button" data-fx-filter="정기저축투자" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">저축 · 투자</button>
-                                <button type="button" data-fx-filter="확인필요" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">확인 필요</button>
-                                <button type="button" data-fx-filter="upcoming" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">이번달 예정</button>
+                        <div class="px-4 sm:px-6 py-3 border-b app-border space-y-2.5">
+                            <div class="chip-scroll-wrap">
+                                <div class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 pr-8 py-0.5">
+                                    <button type="button" data-fx-filter="all" class="fx-filter-btn is-active shrink-0 whitespace-nowrap min-h-[36px]">전체</button>
+                                    <button type="button" data-fx-filter="확정고정비" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">확정</button>
+                                    <button type="button" data-fx-filter="정기저축투자" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">저축 · 투자</button>
+                                    <button type="button" data-fx-filter="확인필요" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">확인 필요</button>
+                                    <button type="button" data-fx-filter="upcoming" class="fx-filter-btn shrink-0 whitespace-nowrap min-h-[36px]">이번달 예정</button>
+                                </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
-                                <button type="button" id="fxToggleAllBtn" class="btn-secondary px-3 py-1.5 min-h-[36px] text-[12.5px] font-medium whitespace-nowrap">모두 펼치기</button>
-                                <button type="button" id="addFixedExpenseBtn"
-                                        class="fab-add btn-primary fixed right-4 bottom-20 z-20 lg:static h-12 px-4 lg:h-auto lg:min-h-[36px] lg:px-3.5 lg:py-1.5 text-[13.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap">
-                                    <span class="material-symbols-outlined text-[19px]">add</span>
-                                    <span>추가</span>
-                                </button>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[12px] t-tertiary">좌우로 넘겨 필터를 고르세요</span>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <button type="button" id="fxToggleAllBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-medium whitespace-nowrap">모두 펼치기</button>
+                                    <button type="button" id="addFixedExpenseBtn"
+                                            class="fab-add btn-primary fixed right-4 bottom-20 z-20 lg:static h-12 px-4 lg:h-auto lg:min-h-[34px] lg:px-3.5 lg:py-1.5 text-[13.5px] font-semibold inline-flex items-center gap-1 whitespace-nowrap">
+                                        <span class="material-symbols-outlined text-[19px]">add</span>
+                                        <span>추가</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
 
@@ -876,8 +897,8 @@
                     <!-- 기능 1: 거래 탭 확인 필요 모아보기 진입 -->
                     <div id="txReviewEntry"></div>
 
-                    <!-- 기능 5: 저장된 필터 칩 바 -->
-                    <div id="savedFiltersBar" class="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1.5 py-0.5"></div>
+                    <!-- 기능 5: 저장된 필터 칩 바 (저장된 필터가 있을 때만 표시) -->
+                    <div id="savedFiltersBar" hidden class="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1.5 py-0.5"></div>
 
                     <!-- 기능 5: 일괄 변경 되돌리기 배너 -->
                     <div id="txBulkUndoBar" hidden class="app-card px-4 py-3 flex items-center justify-between gap-2 text-[13px]">
@@ -913,19 +934,27 @@
                             </button>
                         </div>
 
-                        <div id="txFilterPanel" hidden class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t app-border">
-                            <select id="txStatusFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]">
-                                <option value="all">정제 구분: 전체</option>
-                                <option value="pure">순수 소비 (복구 포함)</option>
-                                <option value="event">비정기 대형 이벤트만</option>
-                                <option value="saving">저축 · 투자</option>
-                                <option value="income">실질 수입</option>
-                                <option value="excluded">제외 (상계 · 중복 · 오류)</option>
-                                <option value="transfer_check">확인 필요 이체 · 정산입금</option>
-                            </select>
-                            <select id="txCategoryFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
-                            <select id="txPaymentFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
-                            <select id="txTagFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
+                        <div id="txFilterPanel" hidden class="space-y-2.5 pt-2 border-t app-border">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+                                <select id="txStatusFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]">
+                                    <option value="all">정제 구분: 전체</option>
+                                    <option value="pure">순수 소비 (복구 포함)</option>
+                                    <option value="event">비정기 대형 이벤트만</option>
+                                    <option value="saving">저축 · 투자</option>
+                                    <option value="income">실질 수입</option>
+                                    <option value="excluded">제외 (상계 · 중복 · 오류)</option>
+                                    <option value="transfer_check">확인 필요 이체 · 정산입금</option>
+                                </select>
+                                <select id="txCategoryFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
+                                <select id="txPaymentFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
+                                <select id="txTagFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
+                            </div>
+                            <div class="flex justify-end">
+                                <button type="button" id="openSaveFilterBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12.5px] font-medium whitespace-nowrap inline-flex items-center gap-1">
+                                    <span class="material-symbols-outlined text-[15px]">bookmark_add</span>
+                                    현재 필터 저장
+                                </button>
+                            </div>
                         </div>
 
                         <!-- 기능 3: 태그별 모아보기 · 합계 칩 -->
@@ -1026,8 +1055,9 @@
                     <!-- 계좌 & 보험 (카드형) -->
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
                         <div class="app-card overflow-hidden">
-                            <div class="px-4 sm:px-6 py-4 border-b app-border">
+                            <div class="px-4 sm:px-6 py-4 border-b app-border flex items-center justify-between gap-2">
                                 <h2 class="text-[17px] font-bold t-ink">입출금 · 저축 계좌</h2>
+                                <button type="button" data-expand-list="accounts" class="text-[13px] font-medium t-subtle hover:t-ink min-h-[36px] px-2 whitespace-nowrap hidden shrink-0">전체 보기 ›</button>
                             </div>
                             <div id="accountsListWrap" class="app-divider"></div>
                         </div>
@@ -1477,6 +1507,16 @@
                 const m = v / 10000;
                 if (Math.abs(m) >= 100) return `${Math.round(m).toLocaleString("ko-KR")}만`;
                 return `${m.toFixed(1)}만`;
+            }
+
+            // 금액 가리기 상태에서는 비율과 금리도 함께 가린다
+            function fmtPct(n, digits = 0, signed = false) {
+                if (state.hideAmounts) return "••%";
+                const v = Number(n) || 0;
+                const body = `${Math.abs(v).toFixed(digits)}%`;
+                if (v < 0) return `−${body}`;
+                if (signed && v > 0) return `+${body}`;
+                return body;
             }
 
             function fmtMonthKorean(ym) {
@@ -2328,7 +2368,7 @@
                                             <span class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums shrink-0">${g.items.length}건</span>
                                         </div>
                                         <div class="flex flex-wrap items-center gap-1 mt-0.5">
-                                            <span class="text-[12px] t-subtle tabular-nums">비중 ${sharePct}%</span>
+                                            <span class="text-[12px] t-subtle tabular-nums">비중 ${fmtPct(sharePct)}</span>
                                             ${g.upcomingCount > 0 ? `<span class="badge-neg px-1.5 py-0.5 rounded-full text-[10.5px] font-medium tabular-nums">이번달 ${g.upcomingCount}</span>` : ""}
                                             ${g.hasEndingSoon ? `<span class="badge-neg px-1.5 py-0.5 rounded-full text-[10.5px] font-medium">종료예정</span>` : ""}
                                             ${g.hasCheck ? `<span class="badge-neg px-1.5 py-0.5 rounded-full text-[10.5px] font-medium">확인필요</span>` : ""}
@@ -2404,12 +2444,15 @@
                 document.getElementById("monthlyBudgetInput").value = budget;
                 document.getElementById("heroTitle").textContent = state.selectedMonth === "all" ? `전체 ${mult}개월 남은 예산` : "이번 달 남은 돈";
 
+                const heroCard = document.getElementById("heroRemainingCard");
+                if (heroCard) heroCard.classList.toggle("is-warn", remain < 0);
+
                 const heroAmt = document.getElementById("heroAmount");
                 heroAmt.textContent = remain >= 0 ? fmtWon(remain) : `${fmtWon(Math.abs(remain))} 초과`;
                 heroAmt.className = `text-[32px] sm:text-[36px] font-bold tracking-tight tabular-nums leading-none ${remain >= 0 ? "t-ink" : "t-neg"}`;
 
                 document.getElementById("heroSub").textContent =
-                    `예산의 ${pct}% 사용 · 남은 결제 ${upcomingCnt}건` + (state.excludeEvents ? " · 이벤트 제외" : "");
+                    `예산의 ${fmtPct(pct)} 사용 · 남은 결제 ${upcomingCnt}건` + (state.excludeEvents ? " · 이벤트 제외" : "");
 
                 const bar = document.getElementById("budgetProgressBar");
                 bar.style.width = `${Math.min(100, Math.max(0, pct))}%`;
@@ -2491,8 +2534,8 @@
 
                 document.getElementById("kpiSaving").textContent = fmtWon(curSum.savingInv);
                 document.getElementById("kpiSavingSub").textContent = isAllMonths
-                    ? `월평균 ${fmtWon(curSum.savingInv / monthCount)} · ${curSum.savingRate.toFixed(1)}%`
-                    : `저축률 ${curSum.savingRate.toFixed(1)}%`;
+                    ? `월평균 ${fmtWon(curSum.savingInv / monthCount)} · ${fmtPct(curSum.savingRate, 1)}`
+                    : `저축률 ${fmtPct(curSum.savingRate, 1)}`;
 
                 const surEl = document.getElementById("kpiSurplus");
                 surEl.textContent = fmtWon(curSum.surplus, true);
@@ -2696,20 +2739,22 @@
             function renderReviewEntries(allRows) {
                 const items = getReviewItems(allRows);
                 const cnt = items.length;
-                const html = cnt > 0
-                    ? `<button type="button" data-open-review class="w-full app-card px-4 py-3 flex items-center justify-between gap-2 text-left app-row-hover transition">
+                ["homeReviewEntry", "txReviewEntry"].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    if (cnt === 0) {
+                        el.hidden = true;
+                        el.innerHTML = "";
+                        return;
+                    }
+                    el.hidden = false;
+                    el.innerHTML = `<button type="button" data-open-review class="w-full app-card px-4 py-3 flex items-center justify-between gap-2 text-left app-row-hover transition">
                         <span class="flex items-center gap-2 min-w-0">
                             <span class="badge-neg px-2 py-0.5 rounded-full text-[11.5px] font-semibold tabular-nums shrink-0">${cnt}건</span>
                             <span class="text-[13.5px] font-semibold t-ink truncate">확인할 거래가 있어요</span>
                         </span>
                         <span class="text-[12.5px] font-medium t-subtle shrink-0 whitespace-nowrap">정리하기 ›</span>
-                    </button>`
-                    : `<p class="text-[12px] t-tertiary px-1">확인할 거래가 없어요</p>`;
-
-                ["homeReviewEntry", "txReviewEntry"].forEach((id) => {
-                    const el = document.getElementById(id);
-                    if (!el) return;
-                    el.innerHTML = html;
+                    </button>`;
                     el.querySelectorAll("[data-open-review]").forEach((btn) => {
                         btn.addEventListener("click", openReviewModal);
                     });
@@ -2834,7 +2879,7 @@
                 if (cur.kbOut > 0) {
                     briefParts.push(`<span class="badge-accent px-3 py-1 rounded-full text-[12.5px] font-medium tabular-nums">법인카드 분리 ${fmtWon(cur.kbOut)}</span>`);
                 }
-                briefParts.push(`<span class="badge-pos px-3 py-1 rounded-full text-[12.5px] font-medium tabular-nums">저축률 ${cur.savingRate.toFixed(1)}%</span>`);
+                briefParts.push(`<span class="badge-pos px-3 py-1 rounded-full text-[12.5px] font-medium tabular-nums">저축률 ${fmtPct(cur.savingRate, 1)}</span>`);
 
                 const mc = Math.max(1, Number(monthCount) || 1);
                 let headline = state.selectedMonth === "all"
@@ -2879,11 +2924,11 @@
                 }
 
                 if (cur.eventExp > 0 && !state.excludeEvents) {
-                    const share = cur.totalCons > 0 ? (cur.eventExp / cur.totalCons * 100).toFixed(1) : "0.0";
+                    const share = cur.totalCons > 0 ? (cur.eventExp / cur.totalCons * 100) : 0;
                     cards.push({
                         icon: "event",
                         tone: "warn",
-                        title: `비정기 대형 이벤트 ${share}%`,
+                        title: `비정기 대형 이벤트 ${fmtPct(share, 1)}`,
                         body: `선택 기간에 대형 이벤트 지출이 ${fmtWon(cur.eventExp)} 포함되어 있습니다. 일상 생활비 수준을 보려면 상단 이벤트 제외 토글을 켜세요.`
                     });
                 }
@@ -2901,7 +2946,7 @@
                 cards.push({
                     icon: "savings",
                     tone: sr >= 20 ? "pos" : "accent",
-                    title: `급여 대비 저축률 ${sr.toFixed(1)}%`,
+                    title: `급여 대비 저축률 ${fmtPct(sr, 1)}`,
                     body: sr >= 20
                         ? `저축 · 투자(${fmtWon(cur.savingInv)})가 안정적입니다. 잉여 자금(${fmtWon(cur.surplus, true)})을 비상금 또는 입주 목표 계좌로 자동 이체하세요.`
                         : `적금 · 청약 · 투자 합계는 ${fmtWon(cur.savingInv)}입니다. 입주 자금 목표 속도를 높이려면 잉여 현금(${fmtWon(cur.surplus, true)})의 추가 저축 배분을 검토하세요.`
@@ -2980,18 +3025,18 @@
                     : (state.selectedMonth !== "all" ? state.selectedMonth : data[data.length - 1].m);
 
                 const maxV = Math.max(100000, ...data.map((d) => Math.max(d.inc, d.day + d.evt, d.sav))) * 1.16;
-                const width = Math.max(420, data.length * 88);
+                const padL = 48, padR = 26, padB = 40, padT = 18;
+                const width = Math.max(420, padL + padR + data.length * 80);
                 const height = 276;
-                const padL = 48, padB = 40, padT = 18;
                 const chartH = height - padT - padB;
-                const groupW = (width - padL - 12) / data.length;
+                const groupW = (width - padL - padR) / data.length;
                 const bw = Math.min(20, groupW * 0.23);
 
                 const yPos = (v) => padT + chartH - (v / maxV) * chartH;
                 const gridLines = [0, 0.25, 0.5, 0.75, 1].map((t) => {
                     const y = padT + chartH * (1 - t);
                     const lbl = state.hideAmounts ? "•" : `${Math.round((maxV * t) / 10000)}만`;
-                    return `<line x1="${padL}" y1="${y}" x2="${width - 8}" y2="${y}" stroke="${cGrid}" stroke-dasharray="3,3"/>
+                    return `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="${cGrid}" stroke-dasharray="3,3"/>
                             <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="12.5" fill="${cLbl}">${lbl}</text>`;
                 }).join("");
 
@@ -3015,7 +3060,7 @@
                         </g>`;
                 }).join("");
 
-                wrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto min-w-[360px] max-h-[300px]">${gridLines}${bars}</svg>`;
+                wrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto max-h-[300px]">${gridLines}${bars}</svg>`;
                 wrap.querySelectorAll("[data-chart-month]").forEach((g) => {
                     g.addEventListener("click", () => {
                         state.chartFocusMonth = g.getAttribute("data-chart-month");
@@ -3058,7 +3103,7 @@
                                 <span class="text-[14.5px] font-semibold t-ink truncate min-w-0 flex-1">${esc(cat)}</span>
                                 <div class="flex items-baseline gap-2 shrink-0 tabular-nums">
                                     <span class="text-[14px] font-semibold t-ink">${fmtWon(val)}</span>
-                                    <span class="text-[12.5px] t-subtle w-9 text-right">${pct.toFixed(0)}%</span>
+                                    <span class="text-[12.5px] t-subtle w-11 text-right">${fmtPct(pct)}</span>
                                 </div>
                             </div>
                             <div class="w-full h-2 app-track rounded-full overflow-hidden">
@@ -3105,7 +3150,7 @@
                         <div class="min-w-0">
                             <div class="flex items-center justify-between gap-2 text-[13.5px] mb-1.5">
                                 <span class="font-medium t-ink truncate min-w-0 flex-1">${esc(pay)}</span>
-                                <span class="font-semibold t-ink tabular-nums shrink-0 whitespace-nowrap">${fmtWon(val)} <span class="t-subtle font-normal text-[12px]">(${pct.toFixed(0)}%)</span></span>
+                                <span class="font-semibold t-ink tabular-nums shrink-0 whitespace-nowrap">${fmtWon(val)} <span class="t-subtle font-normal text-[12px]">(${fmtPct(pct)})</span></span>
                             </div>
                             <div class="w-full h-2 app-track rounded-full overflow-hidden">
                                 <div class="h-full rounded-full" style="width:${Math.max(2, (val / maxV) * 100)}%; background-color: var(--hero-bar);"></div>
@@ -3279,9 +3324,13 @@
             }
 
             function statusBadge(r) {
-                if (r.비정기이벤트) return `<span class="badge-neg px-2 py-0.5 rounded-full text-[11px] font-medium">이벤트</span>`;
+                const editTag = r.수동보정여부
+                    ? `<span class="badge-accent px-1.5 py-0.5 rounded-full text-[10.5px] font-medium inline-flex items-center gap-0.5" title="직접 분류를 고친 거래"><span class="material-symbols-outlined text-[12px]">edit</span>수정됨</span>`
+                    : "";
+                if (r.비정기이벤트) return `<span class="badge-neg px-2 py-0.5 rounded-full text-[11px] font-medium">이벤트</span>${editTag}`;
+                // 기본 순수소비 배지는 반복하지 않고 예외만 표시
+                if (r.정제구분 === "순수소비") return editTag;
                 const clsMap = {
-                    순수소비: "badge-neutral",
                     복구소비: "badge-neutral",
                     저축투자: "badge-pos",
                     실질수입: "badge-pos",
@@ -3292,8 +3341,7 @@
                     기타이체확인: "badge-neg"
                 };
                 const cls = clsMap[r.정제구분] || "badge-neutral";
-                const mark = r.수동보정여부 ? " *" : "";
-                return `<span class="${cls} px-2 py-0.5 rounded-full text-[11px] font-medium">${esc(r.정제구분)}${mark}</span>`;
+                return `<span class="${cls} px-2 py-0.5 rounded-full text-[11px] font-medium">${esc(r.정제구분)}</span>${editTag}`;
             }
 
             function txRowHtml(r, showCatMeta = true, showDate = false) {
@@ -3301,7 +3349,9 @@
                 if (showDate) metaParts.push(r.날짜.slice(5).replace("-", "."));
                 if (showCatMeta) metaParts.push(r.실효대분류);
                 if (r.결제수단) metaParts.push(r.결제수단);
-                const amtCls = r.정제구분 === "저축투자" || r.금액 > 0 ? "t-pos" : "t-ink";
+                const isExcluded = ["내부이동제외", "가승인취소상계", "오류보정제외"].includes(r.정제구분);
+                const isIncomeOrSave = r.정제구분 === "실질수입" || r.정제구분 === "저축투자";
+                const amtCls = isExcluded ? "t-tertiary" : (isIncomeOrSave ? "t-pos" : "t-ink");
                 const checked = state.txSelectedIds.has(r.거래ID);
                 const checkHtml = state.txSelectMode
                     ? `<input type="checkbox" ${checked ? "checked" : ""} aria-label="거래 선택" class="app-check w-5 h-5 mt-1 shrink-0 pointer-events-none">`
@@ -3354,7 +3404,13 @@
                 const bar = document.getElementById("savedFiltersBar");
                 if (!bar) return;
                 const list = getSavedFilters();
-                const chipsHtml = list.map((f) => `
+                if (!list.length) {
+                    bar.hidden = true;
+                    bar.innerHTML = "";
+                    return;
+                }
+                bar.hidden = false;
+                bar.innerHTML = list.map((f) => `
                     <span class="inline-flex items-center badge-neutral rounded-full text-[12px] font-medium shrink-0 overflow-hidden">
                         <button type="button" data-apply-filter="${esc(f.id)}" class="pl-3 pr-1.5 py-1.5 min-h-[32px] whitespace-nowrap">${esc(f.name)}</button>
                         <button type="button" data-edit-filter="${esc(f.id)}" aria-label="${esc(f.name)} 수정" class="pr-2.5 pl-1 py-1.5 min-h-[32px] opacity-65 hover:opacity-100">
@@ -3362,7 +3418,6 @@
                         </button>
                     </span>
                 `).join("");
-                bar.innerHTML = chipsHtml + `<button type="button" id="openSaveFilterBtn" class="btn-secondary px-3 py-1.5 min-h-[32px] text-[12px] font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">bookmark_add</span>필터 저장</button>`;
 
                 bar.querySelectorAll("[data-apply-filter]").forEach((btn) => {
                     btn.addEventListener("click", () => {
@@ -3381,8 +3436,6 @@
                 bar.querySelectorAll("[data-edit-filter]").forEach((btn) => {
                     btn.addEventListener("click", () => openSavedFilterModal(btn.getAttribute("data-edit-filter")));
                 });
-                const addBtn = bar.querySelector("#openSaveFilterBtn");
-                if (addBtn) addBtn.addEventListener("click", () => openSavedFilterModal(null));
             }
 
             function openSavedFilterModal(filterId) {
@@ -3716,7 +3769,7 @@
                                                 <span class="text-[15px] font-semibold t-ink truncate">${esc(g.label)}</span>
                                                 <span class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums shrink-0">${g.items.length}건</span>
                                             </div>
-                                            <p class="text-[12px] t-subtle mt-0.5 tabular-nums truncate">비중 ${sharePct}% · 평균 ${fmtWon(g.avgAbs)}</p>
+                                            <p class="text-[12px] t-subtle mt-0.5 tabular-nums truncate">비중 ${fmtPct(sharePct)} · 평균 ${fmtWon(g.avgAbs)}</p>
                                         </div>
                                     </div>
                                     <div class="flex items-center gap-1.5 shrink-0">
@@ -3872,11 +3925,11 @@
                 document.getElementById("assetDebtTitle").textContent = `본인 실질 부채 (${activeLoans.length}건)`;
                 document.getElementById("assetDebtVal").textContent = fmtWon(debtTotal);
                 document.getElementById("assetDebtRate").textContent = activeLoans.length
-                    ? `금리 ${weightedRate.toFixed(2)}% · 금융 순자산 ${fmtWon(netWorth, true)}`
+                    ? `금리 ${fmtPct(weightedRate, 2)} · 금융 순자산 ${fmtWon(netWorth, true)}`
                     : "표시 중인 대출 없음";
                 document.getElementById("assetInvestVal").textContent = fmtWon(investTotal);
                 const retEl = document.getElementById("assetInvestReturn");
-                retEl.textContent = `${invRet >= 0 ? "+" : "−"}${Math.abs(invRet).toFixed(2)}%`;
+                retEl.textContent = fmtPct(invRet, 2, true);
                 retEl.className = `text-[12px] font-semibold mt-1 truncate tabular-nums ${invRet >= 0 ? "t-pos" : "t-neg"}`;
 
                 const toggleBtnHtml = (key, hidden) => editMode ? `
@@ -3884,7 +3937,7 @@
                 ` : "";
 
                 // 대출 현황 카드
-                document.getElementById("loansSummaryNote").textContent = `표시 ${activeLoans.length}건 · 평균 금리 ${weightedRate.toFixed(2)}%`;
+                document.getElementById("loansSummaryNote").textContent = `표시 ${activeLoans.length}건 · 평균 금리 ${fmtPct(weightedRate, 2)}`;
                 const ref = getRefDate();
                 const isSoon = (dStr) => {
                     const m = String(dStr || "").match(/(\d{4})\.(\d{2})\.(\d{2})/);
@@ -3915,7 +3968,7 @@
                                 <div class="shrink-0 text-right flex flex-col items-end gap-1">
                                     <p class="text-[15px] font-bold t-ink tabular-nums whitespace-nowrap">${fmtWon(x.대출잔액)}</p>
                                     <div class="flex items-center gap-1.5">
-                                        <span class="text-[12px] font-semibold tabular-nums ${Number(x.대출금리) >= 6 ? "t-neg" : "t-subtle"}">${Number(x.대출금리).toFixed(2)}%</span>
+                                        <span class="text-[12px] font-semibold tabular-nums ${Number(x.대출금리) >= 6 ? "t-neg" : "t-subtle"}">${fmtPct(x.대출금리, 2)}</span>
                                         ${toggleBtnHtml(key, hidden)}
                                     </div>
                                 </div>
@@ -3947,19 +4000,21 @@
                             </div>
                             <div class="shrink-0 text-right flex flex-col items-end gap-1">
                                 <p class="text-[14.5px] font-bold t-ink tabular-nums whitespace-nowrap">${fmtWon(e)}</p>
-                                <p class="text-[12px] font-semibold tabular-nums whitespace-nowrap ${pnl >= 0 ? "t-pos" : "t-neg"}">${fmtWon(pnl, true)} (${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(1)}%)</p>
+                                <p class="text-[12px] font-semibold tabular-nums whitespace-nowrap ${pnl >= 0 ? "t-pos" : "t-neg"}">${fmtWon(pnl, true)} (${fmtPct(r, 1, true)})</p>
                                 ${toggleBtnHtml(key, hidden)}
                             </div>
                         </div>`;
                 }).join("");
 
-                // 계좌 카드
+                // 계좌 카드 (상위 5개 + 전체 보기)
                 const visibleAccounts = allAssets.filter((a) =>
                     ["자유입출금 자산", "저축성 자산", "전자금융 자산"].includes(a.분류) &&
                     Number(a.금액) > 0 &&
                     (showHidden || !isHidden(assetKey("acc", a.분류, a.상품명)))
                 );
-                document.getElementById("accountsListWrap").innerHTML = visibleAccounts.map((a) => {
+                syncExpandBtn("accounts", visibleAccounts.length);
+                const shownAccounts = state.expandedLists.has("accounts") ? visibleAccounts : visibleAccounts.slice(0, 5);
+                document.getElementById("accountsListWrap").innerHTML = shownAccounts.map((a) => {
                     const key = assetKey("acc", a.분류, a.상품명);
                     const hidden = isHidden(key);
                     return `
@@ -4806,6 +4861,8 @@
                 if (schedClose) schedClose.addEventListener("click", () => schedDlg.close());
 
                 // 기능 5: 저장된 필터 모달 이벤트
+                const openSaveFilterBtn = document.getElementById("openSaveFilterBtn");
+                if (openSaveFilterBtn) openSaveFilterBtn.addEventListener("click", () => openSavedFilterModal(null));
                 const sfDlg = document.getElementById("savedFilterDialog");
                 if (sfDlg) sfDlg.addEventListener("click", (e) => { if (e.target === sfDlg) sfDlg.close(); });
                 document.getElementById("savedFilterSaveBtn").addEventListener("click", () => {
