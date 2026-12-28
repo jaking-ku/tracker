@@ -668,6 +668,11 @@
                         </div>
                     </div>
 
+                    <!-- 기능 1: 확인 필요 모아보기 진입 -->
+                    <div id="homeReviewEntry"></div>
+                    <!-- 기능 2: 다가오는 결제와 만기 일정 1줄 진입 -->
+                    <div id="homeScheduleEntry"></div>
+
                     <!-- 2x2 콤팩트 요약 카드 (데스크톱 4열) -->
                     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         <div class="app-card p-4 min-w-0">
@@ -868,6 +873,33 @@
                         <span class="t-subtle shrink-0 text-[12px]">자세히 ›</span>
                     </button>
 
+                    <!-- 기능 1: 거래 탭 확인 필요 모아보기 진입 -->
+                    <div id="txReviewEntry"></div>
+
+                    <!-- 기능 5: 저장된 필터 칩 바 -->
+                    <div id="savedFiltersBar" class="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1.5 py-0.5"></div>
+
+                    <!-- 기능 5: 일괄 변경 되돌리기 배너 -->
+                    <div id="txBulkUndoBar" hidden class="app-card px-4 py-3 flex items-center justify-between gap-2 text-[13px]">
+                        <span id="txBulkUndoText" class="font-medium t-ink truncate"></span>
+                        <button type="button" id="txBulkUndoBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold shrink-0 whitespace-nowrap">되돌리기</button>
+                    </div>
+
+                    <!-- 기능 5: 일괄 분류 액션 바 (선택 모드 시 노출) -->
+                    <div id="txBulkBar" hidden class="app-card p-3.5 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span id="txBulkCountLabel" class="text-[13.5px] font-bold t-ink tabular-nums">0건 선택됨</span>
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" id="txSelectSameMerchantBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-medium whitespace-nowrap">같은 거래처 선택</button>
+                                <button type="button" id="txBulkClearBtn" class="px-2.5 py-1.5 min-h-[34px] text-[12px] font-medium t-subtle hover:t-ink whitespace-nowrap">선택 해제</button>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <select id="txBulkCatSelect" class="app-control border px-3 py-2 text-[13.5px] min-h-[38px] min-w-0 flex-1"></select>
+                            <button type="button" id="txBulkApplyBtn" class="btn-primary px-4 py-2 min-h-[38px] text-[13px] font-semibold whitespace-nowrap shrink-0">일괄 변경</button>
+                        </div>
+                    </div>
+
                     <!-- 검색 + 필터 접힘 + 보기 모드 -->
                     <div class="app-card p-3.5 sm:p-4 space-y-3">
                         <div class="flex items-center gap-2">
@@ -881,7 +913,7 @@
                             </button>
                         </div>
 
-                        <div id="txFilterPanel" hidden class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t app-border">
+                        <div id="txFilterPanel" hidden class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2 border-t app-border">
                             <select id="txStatusFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]">
                                 <option value="all">정제 구분: 전체</option>
                                 <option value="pure">순수 소비 (복구 포함)</option>
@@ -893,13 +925,18 @@
                             </select>
                             <select id="txCategoryFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
                             <select id="txPaymentFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
+                            <select id="txTagFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
                         </div>
+
+                        <!-- 기능 3: 태그별 모아보기 · 합계 칩 -->
+                        <div id="txTagSummaryBar" hidden class="flex flex-nowrap overflow-x-auto no-scrollbar gap-1.5 py-0.5"></div>
 
                         <div id="txActiveChips" hidden class="flex flex-wrap items-center gap-1.5"></div>
 
-                        <div class="flex items-center justify-between gap-2 text-[12.5px]">
-                            <span id="filteredSummaryBadge" class="font-semibold t-ink tabular-nums truncate"></span>
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+                            <span id="filteredSummaryBadge" class="font-semibold t-ink tabular-nums whitespace-nowrap"></span>
                             <div class="flex items-center gap-1.5 shrink-0">
+                                <button type="button" id="txSelectModeBtn" aria-pressed="false" class="btn-secondary px-2.5 py-1.5 text-[12px] font-medium whitespace-nowrap">선택</button>
                                 <div class="theme-seg" role="group" aria-label="거래 내역 보기 모드">
                                     <button type="button" id="txViewGroupedBtn" aria-pressed="false" class="!px-2.5 !py-1 !text-[12px]">커튼</button>
                                     <button type="button" id="txViewFlatBtn" aria-pressed="true" class="!px-2.5 !py-1 !text-[12px]">목록</button>
@@ -1158,9 +1195,77 @@
                     <option value="가승인취소상계">가승인 취소 상계 제외</option>
                 </select>
             </div>
+            <!-- 기능 3: 목적 태그 붙이기/떼기/만들기/지우기 -->
+            <div class="space-y-2 pt-2 border-t app-border">
+                <p class="text-[13px] font-medium t-muted">목적 태그 <span class="text-[11.5px] t-tertiary font-normal">(카테고리와 함께 쓰는 보조 분류)</span></p>
+                <div id="txTagButtonsWrap" class="flex flex-wrap gap-1.5"></div>
+                <div class="flex items-center gap-2">
+                    <input type="text" id="newTagInput" maxlength="16" placeholder="새 태그 입력 (예: 일본, 이사)" class="app-control border px-3 py-2 text-[13.5px] min-w-0 flex-1 min-h-[38px]">
+                    <button type="button" id="addTagBtn" class="btn-secondary px-3.5 py-2 min-h-[38px] text-[13px] font-medium whitespace-nowrap">추가</button>
+                </div>
+            </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="submit" class="btn-secondary px-4 py-2 text-[13.5px] font-medium">취소</button>
                 <button type="button" id="saveOverrideBtn" class="btn-primary px-5 py-2 text-[13.5px] font-semibold">저장</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- 확인 필요 모아보기 다이얼로그 (기능 1) -->
+    <dialog id="reviewDialog" class="w-[94vw] max-w-lg max-h-[88vh] shadow-2xl overflow-hidden">
+        <div class="flex flex-col max-h-[88vh]">
+            <div class="px-5 py-4 border-b app-border flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-[17px] font-bold t-ink truncate">확인 필요 모아보기</h3>
+                    <span id="reviewRemainBadge" class="badge-neg px-2 py-0.5 rounded-full text-[11.5px] font-semibold tabular-nums shrink-0">0건</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" id="reviewUndoBtn" disabled class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-medium disabled:opacity-40 whitespace-nowrap">되돌리기</button>
+                    <button type="button" id="reviewCloseBtn" aria-label="닫기" class="w-9 h-9 rounded-full flex items-center justify-center t-subtle hover:t-ink">
+                        <span class="material-symbols-outlined text-[20px]">close</span>
+                    </button>
+                </div>
+            </div>
+            <div id="reviewListWrap" class="p-4 overflow-y-auto space-y-3 flex-1"></div>
+        </div>
+    </dialog>
+
+    <!-- 다가오는 결제와 만기 일정 다이얼로그 (기능 2) -->
+    <dialog id="scheduleDialog" class="w-[94vw] max-w-lg max-h-[88vh] shadow-2xl overflow-hidden">
+        <div class="flex flex-col max-h-[88vh]">
+            <div class="px-5 py-4 border-b app-border flex items-center justify-between gap-2 shrink-0">
+                <div class="min-w-0">
+                    <h3 class="text-[17px] font-bold t-ink truncate">다가오는 결제와 만기 일정</h3>
+                    <p id="scheduleRefNote" class="text-[12px] t-subtle mt-0.5 tabular-nums"></p>
+                </div>
+                <button type="button" id="scheduleCloseBtn" aria-label="닫기" class="w-9 h-9 rounded-full flex items-center justify-center t-subtle hover:t-ink shrink-0">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+            <div id="scheduleListWrap" class="p-4 overflow-y-auto space-y-4 flex-1"></div>
+        </div>
+    </dialog>
+
+    <!-- 저장된 필터 추가 · 수정 다이얼로그 (기능 5) -->
+    <dialog id="savedFilterDialog" class="w-[92vw] max-w-sm shadow-2xl">
+        <form method="dialog" class="p-5 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 id="savedFilterModalTitle" class="text-[17px] font-bold t-ink">현재 필터 저장</h3>
+                <button type="submit" aria-label="닫기" class="w-9 h-9 rounded-full flex items-center justify-center t-subtle hover:t-ink">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+            <div class="space-y-2">
+                <label for="savedFilterNameInput" class="block text-[13px] font-medium t-muted">필터 이름</label>
+                <input type="text" id="savedFilterNameInput" maxlength="20" placeholder="예: 12월 식비, 쿠팡 쇼핑" class="app-control border w-full px-3.5 py-2.5 text-[14px]">
+                <p id="savedFilterCondSummary" class="text-[12px] t-subtle app-subtle border app-border px-3 py-2 leading-relaxed"></p>
+            </div>
+            <div class="flex items-center justify-between gap-2 pt-1">
+                <button type="button" id="savedFilterDeleteBtn" hidden class="btn-danger-ghost px-3.5 py-2 text-[13px] font-medium">삭제</button>
+                <div class="flex items-center gap-2 ml-auto">
+                    <button type="submit" class="btn-secondary px-4 py-2 text-[13px] font-medium">취소</button>
+                    <button type="button" id="savedFilterSaveBtn" class="btn-primary px-4 py-2 text-[13px] font-semibold">저장</button>
+                </div>
             </div>
         </form>
     </dialog>
@@ -1328,6 +1433,10 @@
                 assetEditMode: false,
                 expandedLists: new Set(),
                 chartFocusMonth: null,
+                reviewUndoStack: [],
+                txSelectMode: false,
+                txSelectedIds: new Set(),
+                bulkUndoSnapshot: null,
                 monthlyBudget: 2500000,
                 sourceLabel: "",
                 updatedAt: "",
@@ -1338,8 +1447,10 @@
             };
 
             let pendingUpload = null;
+            let lastUploadSnapshot = null;
             let activeModalTxId = null;
             let activeFxEditId = null;
+            let activeSavedFilterEditId = null;
 
             // 유틸 함수
             function esc(str) {
@@ -1464,7 +1575,9 @@
                         금액: amount,
                         화폐: String(r.화폐 ?? "KRW").trim() || "KRW",
                         결제수단: pay,
-                        메모: String(r.메모 ?? "").trim()
+                        메모: String(r.메모 ?? "").trim(),
+                        태그: Array.isArray(r.태그) ? r.태그.filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim()) : [],
+                        확인완료: r.확인완료 === true
                     };
                 });
             }
@@ -2409,6 +2522,308 @@
                 renderTxTable(scopeRows);
 
                 renderAssets();
+                renderReviewEntries(allClassified);
+                renderScheduleEntry();
+            }
+
+            // 기능 2: 다가오는 결제와 만기 일정
+            function parseKoreanDateObj(str) {
+                const m = String(str || "").match(/(\d{4})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+                if (!m) return null;
+                const dt = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+                return Number.isNaN(dt.getTime()) ? null : dt;
+            }
+
+            function fmtDayDiff(diffDays) {
+                if (diffDays === 0) return "오늘";
+                if (diffDays > 0) return `${diffDays}일 남음`;
+                return `${Math.abs(diffDays)}일 지남`;
+            }
+
+            function buildUpcomingSchedule() {
+                const ref = getRefDate();
+                const refDay = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate());
+                const msDay = 1000 * 60 * 60 * 24;
+                const upcoming = [];
+                const past = [];
+                let missingDateCount = 0;
+
+                const pushItem = (dateObj, name, kind, amount, tone) => {
+                    const dDay = Math.round((dateObj - refDay) / msDay);
+                    const dateStr = `${dateObj.getFullYear()}.${String(dateObj.getMonth() + 1).padStart(2, "0")}.${String(dateObj.getDate()).padStart(2, "0")}`;
+                    const entry = { dateObj, dateStr, dDay, name, kind, amount, tone };
+                    if (dDay >= 0) upcoming.push(entry);
+                    else past.push(entry);
+                };
+
+                // 1. 고정지출 및 구독 결제일
+                for (const x of (state.fixedExpenses || [])) {
+                    if (x.상태 === "해지") continue;
+                    const dayNum = Number(x.결제일);
+                    if (!Number.isFinite(dayNum) || dayNum < 1 || dayNum > 31) {
+                        missingDateCount += 1;
+                        continue;
+                    }
+                    const kind = x.카테고리 === "구독료" ? "구독" : "고정지출";
+                    const next = computeNextPayDate(dayNum, refDay);
+                    pushItem(next.dateObj, x.이름, kind, Number(x.월금액) || 0, kind === "구독" ? "neutral" : "neutral");
+                    // 이번 달 이미 지난 결제일도 별도로 구분 표시
+                    const lastThis = new Date(refDay.getFullYear(), refDay.getMonth() + 1, 0).getDate();
+                    const thisMonthDate = new Date(refDay.getFullYear(), refDay.getMonth(), Math.min(dayNum, lastThis));
+                    if (thisMonthDate < refDay) {
+                        pushItem(thisMonthDate, x.이름, kind, Number(x.월금액) || 0, "neutral");
+                    }
+                }
+
+                // 2. 대출 만기일 (숨긴 항목 제외)
+                const st = state.status;
+                const hiddenMap = state.hiddenItems || {};
+                if (st && Array.isArray(st.loans)) {
+                    for (const x of st.loans) {
+                        if (hiddenMap[assetKey("loan", x.금융사, x.상품명)]) continue;
+                        const dt = parseKoreanDateObj(x.대출만기일);
+                        if (!dt) { missingDateCount += 1; continue; }
+                        pushItem(dt, `${x.금융사} · ${x.상품명}`, "대출 만기", Number(x.대출잔액) || 0, "neg");
+                    }
+                }
+
+                // 3. 보험 만기일 (숨긴 항목 제외)
+                if (st && Array.isArray(st.insurances)) {
+                    for (const x of st.insurances) {
+                        if (hiddenMap[assetKey("ins", x.금융사, x.보험명, x.계약일자)]) continue;
+                        const dt = parseKoreanDateObj(x.만기일자);
+                        if (!dt) { missingDateCount += 1; continue; }
+                        pushItem(dt, `${x.금융사} · ${x.보험명}`, "보험 만기", Number(x.총납입금) || 0, "pos");
+                    }
+                }
+
+                upcoming.sort((a, b) => a.dateObj - b.dateObj);
+                past.sort((a, b) => b.dateObj - a.dateObj);
+                return { refDay, upcoming, past, missingDateCount };
+            }
+
+            function renderScheduleEntry() {
+                const wrap = document.getElementById("homeScheduleEntry");
+                if (!wrap) return;
+                const { upcoming } = buildUpcomingSchedule();
+                if (!upcoming.length) {
+                    wrap.innerHTML = `<button type="button" id="homeNextScheduleBtn" class="w-full app-card px-4 py-3 text-left text-[13px] t-subtle">예정된 결제나 만기 일정이 없어요 · 전체 보기 ›</button>`;
+                } else {
+                    const first = upcoming[0];
+                    const amtText = first.amount > 0 ? fmtWon(first.amount) : "금액 미등록";
+                    wrap.innerHTML = `
+                        <button type="button" id="homeNextScheduleBtn" class="w-full app-card px-4 py-3 flex items-center justify-between gap-2 text-left app-row-hover transition">
+                            <div class="flex items-center gap-2 min-w-0 flex-1">
+                                <span class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0">${esc(fmtDayDiff(first.dDay))}</span>
+                                <span class="text-[13.5px] font-semibold t-ink truncate">${esc(first.name)}</span>
+                            </div>
+                            <span class="text-[13px] font-bold tabular-nums t-ink shrink-0 whitespace-nowrap">${amtText} ›</span>
+                        </button>`;
+                }
+                const btn = document.getElementById("homeNextScheduleBtn");
+                if (btn) btn.addEventListener("click", openScheduleModal);
+            }
+
+            function scheduleRowHtml(item, isPast) {
+                const toneCls = item.tone === "neg" ? "badge-neg" : (item.tone === "pos" ? "badge-pos" : "badge-neutral");
+                const amtText = item.amount > 0 ? fmtWon(item.amount) : "금액 미등록";
+                return `
+                    <div class="px-3.5 py-3 app-subtle border app-border flex items-start justify-between gap-3 ${isPast ? "opacity-65" : ""}">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-[14px] font-semibold t-ink leading-snug line-clamp-2">${esc(item.name)}</p>
+                            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                <span class="${toneCls} px-2 py-0.5 rounded-full text-[11px] font-medium">${esc(item.kind)}</span>
+                                <span class="text-[12px] t-subtle tabular-nums">${esc(item.dateStr)} · ${esc(fmtDayDiff(item.dDay))}</span>
+                            </div>
+                        </div>
+                        <p class="text-[14px] font-bold tabular-nums shrink-0 whitespace-nowrap ${isPast ? "t-subtle" : "t-ink"}">${amtText}</p>
+                    </div>`;
+            }
+
+            function renderScheduleModal() {
+                const { refDay, upcoming, past, missingDateCount } = buildUpcomingSchedule();
+                const refStr = `${refDay.getFullYear()}.${String(refDay.getMonth() + 1).padStart(2, "0")}.${String(refDay.getDate()).padStart(2, "0")}`;
+                document.getElementById("scheduleRefNote").textContent = `기준일 ${refStr} · 예정 ${upcoming.length}건 · 지남 ${past.length}건`;
+
+                const wrap = document.getElementById("scheduleListWrap");
+                const parts = [];
+                if (upcoming.length) {
+                    parts.push(`
+                        <div class="space-y-2">
+                            <p class="text-[12.5px] font-bold t-muted px-0.5">앞으로의 일정 (${upcoming.length}건)</p>
+                            <div class="space-y-2">${upcoming.map((x) => scheduleRowHtml(x, false)).join("")}</div>
+                        </div>`);
+                } else {
+                    parts.push(`<p class="text-[13.5px] t-subtle py-4 text-center">앞으로의 결제나 만기 일정이 없어요</p>`);
+                }
+                if (past.length) {
+                    parts.push(`
+                        <div class="space-y-2 pt-2 border-t app-border">
+                            <p class="text-[12.5px] font-bold t-subtle px-0.5">이번 달 이미 지난 일정 (${past.length}건)</p>
+                            <div class="space-y-2">${past.map((x) => scheduleRowHtml(x, true)).join("")}</div>
+                        </div>`);
+                }
+                if (missingDateCount > 0) {
+                    parts.push(`<p class="text-[12px] t-subtle app-subtle border app-border px-3.5 py-2.5 leading-relaxed">날짜 정보가 없는 항목 ${missingDateCount}건은 고정지출이나 자산 화면에서 날짜를 입력할 수 있어요.</p>`);
+                }
+                wrap.innerHTML = parts.join("");
+            }
+
+            function openScheduleModal() {
+                renderScheduleModal();
+                document.getElementById("scheduleDialog").showModal();
+            }
+
+            // 기능 1: 확인 필요 모아보기
+            function getReviewReason(r) {
+                if (r.확인완료 === true) return null;
+                if (r.정제구분 === "기타이체확인") return "이체인지 소비인지 확인이 필요해요";
+                if (r.정제구분 === "오류보정제외") return "금액이나 구분에 오류가 있어 보여요";
+                if ((r.정제구분 === "순수소비" || r.정제구분 === "복구소비") && r.실효대분류 === "미분류") return "카테고리가 정해지지 않았어요";
+                return null;
+            }
+
+            function getReviewItems(allRows) {
+                const out = [];
+                for (const r of allRows) {
+                    const reason = getReviewReason(r);
+                    if (reason) out.push({ tx: r, reason });
+                }
+                out.sort((a, b) => (b.tx.날짜 + b.tx.시간).localeCompare(a.tx.날짜 + a.tx.시간));
+                return out;
+            }
+
+            function renderReviewEntries(allRows) {
+                const items = getReviewItems(allRows);
+                const cnt = items.length;
+                const html = cnt > 0
+                    ? `<button type="button" data-open-review class="w-full app-card px-4 py-3 flex items-center justify-between gap-2 text-left app-row-hover transition">
+                        <span class="flex items-center gap-2 min-w-0">
+                            <span class="badge-neg px-2 py-0.5 rounded-full text-[11.5px] font-semibold tabular-nums shrink-0">${cnt}건</span>
+                            <span class="text-[13.5px] font-semibold t-ink truncate">확인할 거래가 있어요</span>
+                        </span>
+                        <span class="text-[12.5px] font-medium t-subtle shrink-0 whitespace-nowrap">정리하기 ›</span>
+                    </button>`
+                    : `<p class="text-[12px] t-tertiary px-1">확인할 거래가 없어요</p>`;
+
+                ["homeReviewEntry", "txReviewEntry"].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (!el) return;
+                    el.innerHTML = html;
+                    el.querySelectorAll("[data-open-review]").forEach((btn) => {
+                        btn.addEventListener("click", openReviewModal);
+                    });
+                });
+            }
+
+            function getAvailableCategories(allRows) {
+                const base = ["식비", "카페/간식", "온라인쇼핑", "패션/쇼핑", "자동차", "교통", "생활", "의료/건강", "문화/여가", "뷰티/미용", "가족/용돈", "금융", "결혼", "기타"];
+                const set = new Set(base);
+                for (const r of allRows) {
+                    if (r.실효대분류 && r.실효대분류 !== "미분류") set.add(r.실효대분류);
+                }
+                return Array.from(set).sort((a, b) => a.localeCompare(b, "ko"));
+            }
+
+            function renderReviewModal() {
+                const allRows = getClassified();
+                const items = getReviewItems(allRows);
+                const cats = getAvailableCategories(allRows);
+
+                const badge = document.getElementById("reviewRemainBadge");
+                if (badge) {
+                    badge.textContent = `${items.length}건`;
+                    badge.className = `${items.length > 0 ? "badge-neg" : "badge-pos"} px-2 py-0.5 rounded-full text-[11.5px] font-semibold tabular-nums shrink-0`;
+                }
+                const undoBtn = document.getElementById("reviewUndoBtn");
+                if (undoBtn) undoBtn.disabled = state.reviewUndoStack.length === 0;
+
+                const wrap = document.getElementById("reviewListWrap");
+                if (!wrap) return;
+                if (!items.length) {
+                    wrap.innerHTML = `<div class="py-10 text-center space-y-1.5">
+                        <span class="material-symbols-outlined text-[36px] t-pos inline-block">check_circle</span>
+                        <p class="text-[15px] font-semibold t-ink">확인할 거래를 모두 정리했어요</p>
+                        <p class="text-[12.5px] t-subtle">잘못 처리한 항목이 있다면 위쪽 되돌리기를 눌러 주세요</p>
+                    </div>`;
+                    return;
+                }
+
+                wrap.innerHTML = items.map(({ tx, reason }) => {
+                    const catOpts = cats.map((c) => `<option value="${esc(c)}" ${c === (tx.실효대분류 !== "미분류" ? tx.실효대분류 : "기타") ? "selected" : ""}>${esc(c)}</option>`).join("");
+                    return `
+                        <div class="app-subtle border app-border p-4 space-y-2.5" data-review-card="${esc(tx.거래ID)}">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="min-w-0 flex-1">
+                                    <p class="text-[14.5px] font-semibold t-ink leading-snug line-clamp-2">${esc(tx.내용)}</p>
+                                    <p class="text-[12px] t-subtle mt-0.5 truncate tabular-nums">${esc(fmtDateDot(tx.날짜))} · ${esc(tx.결제수단 || "결제수단 미상")}</p>
+                                </div>
+                                <p class="text-[15px] font-bold tabular-nums shrink-0 whitespace-nowrap ${tx.금액 > 0 ? "t-pos" : "t-ink"}">${fmtWon(tx.금액, true)}</p>
+                            </div>
+                            <p class="text-[12.5px] font-medium t-neg">${esc(reason)}</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <select data-review-cat class="app-control border px-3 py-2 text-[13.5px] min-h-[38px]">${catOpts}</select>
+                                <input type="text" data-review-memo value="${esc(tx.메모)}" placeholder="메모 남기기 (선택)" class="app-control border px-3 py-2 text-[13.5px] min-h-[38px]">
+                            </div>
+                            <div class="flex items-center gap-2 pt-0.5">
+                                <button type="button" data-review-action="confirm" data-tx-id="${esc(tx.거래ID)}" class="btn-primary flex-1 min-h-[38px] px-3 text-[13px] font-semibold">소비로 확정</button>
+                                <button type="button" data-review-action="exclude" data-tx-id="${esc(tx.거래ID)}" class="btn-secondary flex-1 min-h-[38px] px-3 text-[13px] font-medium">제외 처리</button>
+                            </div>
+                        </div>`;
+                }).join("");
+
+                wrap.querySelectorAll("[data-review-action]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const txId = btn.getAttribute("data-tx-id");
+                        const action = btn.getAttribute("data-review-action");
+                        const card = btn.closest("[data-review-card]");
+                        const newCat = card.querySelector("[data-review-cat]").value;
+                        const newMemo = card.querySelector("[data-review-memo]").value.trim();
+                        applyReviewDecision(txId, action, newCat, newMemo);
+                    });
+                });
+            }
+
+            function applyReviewDecision(txId, action, newCat, newMemo) {
+                const rawTx = state.transactions.find((t) => t.거래ID === txId);
+                if (!rawTx) return;
+                // 되돌리기용 직전 스냅샷 저장
+                state.reviewUndoStack.push({
+                    txId,
+                    prevCat: rawTx.대분류,
+                    prevMemo: rawTx.메모,
+                    prevDone: rawTx.확인완료 === true,
+                    prevOverride: Object.prototype.hasOwnProperty.call(state.overrides, txId) ? state.overrides[txId] : undefined
+                });
+                rawTx.대분류 = newCat;
+                rawTx.메모 = newMemo;
+                rawTx.확인완료 = true;
+                if (action === "exclude") state.overrides[txId] = "내부이동제외";
+                else if (action === "confirm") state.overrides[txId] = "순수소비";
+                saveState();
+                renderAll();
+                renderReviewModal();
+            }
+
+            function undoLastReview() {
+                const snap = state.reviewUndoStack.pop();
+                if (!snap) return;
+                const rawTx = state.transactions.find((t) => t.거래ID === snap.txId);
+                if (rawTx) {
+                    rawTx.대분류 = snap.prevCat;
+                    rawTx.메모 = snap.prevMemo;
+                    rawTx.확인완료 = snap.prevDone;
+                }
+                if (snap.prevOverride === undefined) delete state.overrides[snap.txId];
+                else state.overrides[snap.txId] = snap.prevOverride;
+                saveState();
+                renderAll();
+                renderReviewModal();
+            }
+
+            function openReviewModal() {
+                renderReviewModal();
+                document.getElementById("reviewDialog").showModal();
             }
 
             function renderInsights(cur, prev, prevMonth, scopeRows, allRows, monthCount) {
@@ -2659,6 +3074,7 @@
                         document.getElementById("txStatusFilter").value = "pure";
                         document.getElementById("txCategoryFilter").value = cat;
                         document.getElementById("txPaymentFilter").value = "all";
+                        if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
                         state.txViewMode = "grouped";
                         state.txOpenGroups.clear();
                         state.visibleLimit = PAGE_STEP;
@@ -2744,6 +3160,122 @@
                 paySel.innerHTML = `<option value="all">결제수단: 전체</option>` + pays.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
                 if (cats.includes(curCat)) catSel.value = curCat;
                 if (pays.includes(curPay)) paySel.value = curPay;
+
+                const tagSel = document.getElementById("txTagFilter");
+                if (tagSel) {
+                    const curTag = tagSel.value;
+                    const tags = getAllPurposeTags();
+                    tagSel.innerHTML = `<option value="all">목적 태그: 전체</option>` + tags.map((t) => `<option value="${esc(t)}">#${esc(t)}</option>`).join("");
+                    if (tags.includes(curTag)) tagSel.value = curTag;
+                }
+            }
+
+            // 기능 3: 목적 태그 헬퍼 (overrides.__customTags에 저장하여 기존 데이터·동기화 100% 호환)
+            const DEFAULT_PURPOSE_TAGS = ["결혼", "일본", "입주"];
+
+            function getCustomTags() {
+                const raw = state.overrides && state.overrides.__customTags;
+                return Array.isArray(raw) ? raw.filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim()) : [];
+            }
+
+            function getAllPurposeTags() {
+                const set = new Set([...DEFAULT_PURPOSE_TAGS, ...getCustomTags()]);
+                for (const r of state.transactions) {
+                    if (Array.isArray(r.태그)) {
+                        for (const t of r.태그) {
+                            if (t && t.trim()) set.add(t.trim());
+                        }
+                    }
+                }
+                return Array.from(set);
+            }
+
+            function renderTxTagSummary(scopeRows) {
+                const bar = document.getElementById("txTagSummaryBar");
+                if (!bar) return;
+                const map = new Map();
+                for (const r of scopeRows) {
+                    const tags = Array.isArray(r.태그) ? r.태그 : [];
+                    for (const t of tags) {
+                        if (!map.has(t)) map.set(t, { count: 0, net: 0 });
+                        const info = map.get(t);
+                        info.count += 1;
+                        info.net += r.금액;
+                    }
+                }
+                if (!map.size) {
+                    bar.hidden = true;
+                    bar.innerHTML = "";
+                    return;
+                }
+                const curTag = (document.getElementById("txTagFilter") || {}).value || "all";
+                const entries = Array.from(map.entries()).sort((a, b) => Math.abs(b[1].net) - Math.abs(a[1].net));
+                bar.hidden = false;
+                bar.innerHTML = entries.map(([tag, info]) => {
+                    const active = curTag === tag;
+                    const amtTxt = info.net < 0 ? fmtWon(-info.net) : fmtWon(info.net, true);
+                    return `<button type="button" data-tag-jump="${esc(tag)}" class="${active ? "badge-accent" : "badge-neutral"} px-2.5 py-1.5 min-h-[32px] rounded-full text-[12px] font-medium whitespace-nowrap shrink-0 tabular-nums">#${esc(tag)} · ${info.count}건 · ${amtTxt}</button>`;
+                }).join("");
+                bar.querySelectorAll("[data-tag-jump]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const t = btn.getAttribute("data-tag-jump");
+                        const sel = document.getElementById("txTagFilter");
+                        sel.value = sel.value === t ? "all" : t;
+                        state.visibleLimit = PAGE_STEP;
+                        const all = getClassified();
+                        renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
+                    });
+                });
+            }
+
+            function renderTxModalTags(txId) {
+                const wrap = document.getElementById("txTagButtonsWrap");
+                if (!wrap) return;
+                const rawTx = state.transactions.find((t) => t.거래ID === txId);
+                if (!rawTx) return;
+                if (!Array.isArray(rawTx.태그)) rawTx.태그 = [];
+                const attached = new Set(rawTx.태그);
+                const allTags = getAllPurposeTags();
+                const defaults = new Set(DEFAULT_PURPOSE_TAGS);
+
+                wrap.innerHTML = allTags.map((tag) => {
+                    const on = attached.has(tag);
+                    const canDelete = !defaults.has(tag);
+                    return `<span class="inline-flex items-center ${on ? "badge-accent" : "badge-neutral"} rounded-full text-[12.5px] font-medium overflow-hidden">
+                        <button type="button" data-toggle-tag="${esc(tag)}" class="px-3 py-1.5 min-h-[32px]">#${esc(tag)}</button>
+                        ${canDelete ? `<button type="button" data-delete-tag="${esc(tag)}" aria-label="${esc(tag)} 태그 삭제" class="pr-2.5 pl-0.5 py-1.5 min-h-[32px] opacity-70 hover:opacity-100">×</button>` : ""}
+                    </span>`;
+                }).join("");
+
+                wrap.querySelectorAll("[data-toggle-tag]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const tag = btn.getAttribute("data-toggle-tag");
+                        if (!Array.isArray(rawTx.태그)) rawTx.태그 = [];
+                        if (rawTx.태그.includes(tag)) rawTx.태그 = rawTx.태그.filter((x) => x !== tag);
+                        else rawTx.태그 = [...rawTx.태그, tag];
+                        saveState();
+                        renderTxModalTags(txId);
+                        renderAll();
+                    });
+                });
+
+                wrap.querySelectorAll("[data-delete-tag]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const tag = btn.getAttribute("data-delete-tag");
+                        if (!confirm(`'${tag}' 태그를 삭제할까요? 연결된 거래 내역은 그대로 유지됩니다.`)) return;
+                        state.overrides.__customTags = getCustomTags().filter((t) => t !== tag);
+                        for (const r of state.transactions) {
+                            if (Array.isArray(r.태그) && r.태그.includes(tag)) {
+                                r.태그 = r.태그.filter((x) => x !== tag);
+                            }
+                        }
+                        const sel = document.getElementById("txTagFilter");
+                        if (sel && sel.value === tag) sel.value = "all";
+                        saveState();
+                        renderTxModalTags(txId);
+                        renderAll();
+                    });
+                });
             }
 
             function statusBadge(r) {
@@ -2770,20 +3302,128 @@
                 if (showCatMeta) metaParts.push(r.실효대분류);
                 if (r.결제수단) metaParts.push(r.결제수단);
                 const amtCls = r.정제구분 === "저축투자" || r.금액 > 0 ? "t-pos" : "t-ink";
+                const checked = state.txSelectedIds.has(r.거래ID);
+                const checkHtml = state.txSelectMode
+                    ? `<input type="checkbox" ${checked ? "checked" : ""} aria-label="거래 선택" class="app-check w-5 h-5 mt-1 shrink-0 pointer-events-none">`
+                    : "";
                 return `
-                <div role="button" tabindex="0" data-tx-id="${esc(r.거래ID)}" class="px-4 sm:px-6 py-3.5 flex items-start justify-between gap-3 app-row-hover cursor-pointer transition">
+                <div role="button" tabindex="0" data-tx-id="${esc(r.거래ID)}" class="px-4 sm:px-6 py-3.5 flex items-start justify-between gap-3 app-row-hover cursor-pointer transition ${checked && state.txSelectMode ? "app-subtle" : ""}">
+                    ${checkHtml}
                     <div class="min-w-0 flex-1">
                         <p class="font-semibold t-ink text-[14.5px] leading-snug line-clamp-2">${esc(r.내용)}</p>
                         <div class="flex flex-wrap items-center gap-1.5 mt-1 min-w-0">
                             ${statusBadge(r)}
+                            ${(Array.isArray(r.태그) ? r.태그 : []).map((t) => `<span class="badge-accent px-1.5 py-0.5 rounded-full text-[10.5px] font-medium">#${esc(t)}</span>`).join("")}
                             <span class="text-[12px] t-subtle truncate">${esc(metaParts.join(" · "))}</span>
                         </div>
                     </div>
                     <div class="shrink-0 flex items-center gap-1 pt-0.5">
                         <span class="text-[14.5px] sm:text-[15px] font-bold tabular-nums whitespace-nowrap ${amtCls}">${fmtWon(r.금액, true)}</span>
-                        <span class="material-symbols-outlined text-[18px] t-tertiary">chevron_right</span>
+                        ${state.txSelectMode ? "" : `<span class="material-symbols-outlined text-[18px] t-tertiary">chevron_right</span>`}
                     </div>
                 </div>`;
+            }
+
+            // 기능 5: 저장된 필터 헬퍼 (overrides.__savedFilters에 보관하여 기존 데이터·동기화 100% 호환)
+            function getSavedFilters() {
+                const raw = state.overrides && state.overrides.__savedFilters;
+                return Array.isArray(raw) ? raw : [];
+            }
+
+            function getCurrentFilterSnapshot() {
+                return {
+                    q: document.getElementById("txSearchInput").value.trim(),
+                    status: document.getElementById("txStatusFilter").value,
+                    cat: document.getElementById("txCategoryFilter").value,
+                    pay: document.getElementById("txPaymentFilter").value,
+                    tag: (document.getElementById("txTagFilter") || {}).value || "all"
+                };
+            }
+
+            function formatFilterSummary(f) {
+                const parts = [];
+                if (f.q) parts.push(`검색 '${f.q}'`);
+                if (f.status && f.status !== "all") parts.push(`구분 ${f.status}`);
+                if (f.cat && f.cat !== "all") parts.push(`분류 ${f.cat}`);
+                if (f.pay && f.pay !== "all") parts.push(`결제 ${f.pay}`);
+                if (f.tag && f.tag !== "all") parts.push(`#${f.tag}`);
+                return parts.length ? parts.join(" · ") : "전체 조건 (필터 없음)";
+            }
+
+            function renderSavedFiltersBar() {
+                const bar = document.getElementById("savedFiltersBar");
+                if (!bar) return;
+                const list = getSavedFilters();
+                const chipsHtml = list.map((f) => `
+                    <span class="inline-flex items-center badge-neutral rounded-full text-[12px] font-medium shrink-0 overflow-hidden">
+                        <button type="button" data-apply-filter="${esc(f.id)}" class="pl-3 pr-1.5 py-1.5 min-h-[32px] whitespace-nowrap">${esc(f.name)}</button>
+                        <button type="button" data-edit-filter="${esc(f.id)}" aria-label="${esc(f.name)} 수정" class="pr-2.5 pl-1 py-1.5 min-h-[32px] opacity-65 hover:opacity-100">
+                            <span class="material-symbols-outlined text-[14px] align-middle">edit</span>
+                        </button>
+                    </span>
+                `).join("");
+                bar.innerHTML = chipsHtml + `<button type="button" id="openSaveFilterBtn" class="btn-secondary px-3 py-1.5 min-h-[32px] text-[12px] font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-1"><span class="material-symbols-outlined text-[15px]">bookmark_add</span>필터 저장</button>`;
+
+                bar.querySelectorAll("[data-apply-filter]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const f = getSavedFilters().find((x) => x.id === btn.getAttribute("data-apply-filter"));
+                        if (!f) return;
+                        document.getElementById("txSearchInput").value = f.q || "";
+                        document.getElementById("txStatusFilter").value = f.status || "all";
+                        document.getElementById("txCategoryFilter").value = f.cat || "all";
+                        document.getElementById("txPaymentFilter").value = f.pay || "all";
+                        if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = f.tag || "all";
+                        state.visibleLimit = PAGE_STEP;
+                        const all = getClassified();
+                        renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
+                    });
+                });
+                bar.querySelectorAll("[data-edit-filter]").forEach((btn) => {
+                    btn.addEventListener("click", () => openSavedFilterModal(btn.getAttribute("data-edit-filter")));
+                });
+                const addBtn = bar.querySelector("#openSaveFilterBtn");
+                if (addBtn) addBtn.addEventListener("click", () => openSavedFilterModal(null));
+            }
+
+            function openSavedFilterModal(filterId) {
+                activeSavedFilterEditId = filterId || null;
+                const existing = filterId ? getSavedFilters().find((x) => x.id === filterId) : null;
+                document.getElementById("savedFilterModalTitle").textContent = existing ? "저장된 필터 수정" : "현재 필터 저장";
+                document.getElementById("savedFilterNameInput").value = existing ? existing.name : "";
+                const snap = existing || getCurrentFilterSnapshot();
+                document.getElementById("savedFilterCondSummary").textContent = formatFilterSummary(snap);
+                document.getElementById("savedFilterDeleteBtn").hidden = !existing;
+                document.getElementById("savedFilterDialog").showModal();
+            }
+
+            function syncBulkBarUI() {
+                const modeBtn = document.getElementById("txSelectModeBtn");
+                if (modeBtn) {
+                    modeBtn.setAttribute("aria-pressed", state.txSelectMode ? "true" : "false");
+                    modeBtn.textContent = state.txSelectMode ? "완료" : "선택";
+                }
+                const bulkBar = document.getElementById("txBulkBar");
+                if (bulkBar) bulkBar.hidden = !state.txSelectMode;
+                const cntLabel = document.getElementById("txBulkCountLabel");
+                if (cntLabel) cntLabel.textContent = `${state.txSelectedIds.size}건 선택됨`;
+                const sameBtn = document.getElementById("txSelectSameMerchantBtn");
+                if (sameBtn) sameBtn.disabled = state.txSelectedIds.size === 0;
+                const applyBtn = document.getElementById("txBulkApplyBtn");
+                if (applyBtn) applyBtn.disabled = state.txSelectedIds.size === 0;
+
+                const catSel = document.getElementById("txBulkCatSelect");
+                if (catSel && catSel.options.length === 0) {
+                    const cats = getAvailableCategories(getClassified());
+                    catSel.innerHTML = cats.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+                }
+
+                const undoBar = document.getElementById("txBulkUndoBar");
+                if (undoBar) {
+                    undoBar.hidden = !state.bulkUndoSnapshot;
+                    if (state.bulkUndoSnapshot) {
+                        document.getElementById("txBulkUndoText").textContent = `${state.bulkUndoSnapshot.items.length}건 카테고리를 '${state.bulkUndoSnapshot.targetCat}'으로 바꿨어요`;
+                    }
+                }
             }
 
             function renderTxActiveChips() {
@@ -2792,6 +3432,7 @@
                 const st = document.getElementById("txStatusFilter");
                 const cat = document.getElementById("txCategoryFilter");
                 const pay = document.getElementById("txPaymentFilter");
+                const tag = document.getElementById("txTagFilter");
                 const q = document.getElementById("txSearchInput").value.trim();
 
                 const chips = [];
@@ -2799,6 +3440,7 @@
                 if (st.value !== "all") chips.push({ key: "st", label: st.options[st.selectedIndex]?.text || st.value });
                 if (cat.value !== "all") chips.push({ key: "cat", label: cat.value });
                 if (pay.value !== "all") chips.push({ key: "pay", label: pay.value });
+                if (tag && tag.value !== "all") chips.push({ key: "tag", label: `#${tag.value}` });
 
                 if (countEl) {
                     countEl.textContent = String(chips.length);
@@ -2830,6 +3472,7 @@
                             state.txOpenGroups.clear();
                         }
                         if (k === "pay") document.getElementById("txPaymentFilter").value = "all";
+                        if (k === "tag" && document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
                         state.visibleLimit = PAGE_STEP;
                         const all = getClassified();
                         renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
@@ -2842,6 +3485,7 @@
                         document.getElementById("txStatusFilter").value = "all";
                         document.getElementById("txCategoryFilter").value = "all";
                         document.getElementById("txPaymentFilter").value = "all";
+                        if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
                         state.txViewMode = "flat";
                         state.txOpenGroups.clear();
                         state.visibleLimit = PAGE_STEP;
@@ -2853,11 +3497,22 @@
 
             function bindTxRowClicks(root) {
                 root.querySelectorAll("[data-tx-id]").forEach((el) => {
-                    el.addEventListener("click", () => openTxModal(el.getAttribute("data-tx-id")));
+                    const handler = () => {
+                        const id = el.getAttribute("data-tx-id");
+                        if (state.txSelectMode) {
+                            if (state.txSelectedIds.has(id)) state.txSelectedIds.delete(id);
+                            else state.txSelectedIds.add(id);
+                            const all = getClassified();
+                            renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
+                            return;
+                        }
+                        openTxModal(id);
+                    };
+                    el.addEventListener("click", handler);
                     el.addEventListener("keydown", (e) => {
                         if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            openTxModal(el.getAttribute("data-tx-id"));
+                            handler();
                         }
                     });
                 });
@@ -2993,8 +3648,12 @@
                 const stFilter = document.getElementById("txStatusFilter").value;
                 const catFilter = document.getElementById("txCategoryFilter").value;
                 const payFilter = document.getElementById("txPaymentFilter").value;
+                const tagFilter = (document.getElementById("txTagFilter") || {}).value || "all";
 
                 renderTxActiveChips();
+                renderTxTagSummary(scopeRows);
+                renderSavedFiltersBar();
+                syncBulkBarUI();
 
                 const filtered = scopeRows.filter((r) => {
                     if (stFilter === "pure" && !(r.정제구분 === "순수소비" || r.정제구분 === "복구소비")) return false;
@@ -3005,6 +3664,7 @@
                     if (stFilter === "transfer_check" && !["기타이체확인", "정산기타입금"].includes(r.정제구분)) return false;
                     if (catFilter !== "all" && r.실효대분류 !== catFilter) return false;
                     if (payFilter !== "all" && r.결제수단 !== payFilter) return false;
+                    if (tagFilter !== "all" && !(Array.isArray(r.태그) && r.태그.includes(tagFilter))) return false;
                     if (q) {
                         const hay = `${r.내용} ${r.대분류} ${r.소분류} ${r.결제수단} ${r.메모}`.toLowerCase();
                         if (!hay.includes(q)) return false;
@@ -3143,6 +3803,8 @@
                     <div class="pt-2.5 border-t app-border"><span class="t-subtle block text-[12px] mb-0.5">정제 사유</span><span class="font-medium t-accent">${esc(tx.정제사유)}</span></div>
                 `;
                 document.getElementById("overrideSelect").value = state.overrides[txId] || "auto";
+                renderTxModalTags(txId);
+                document.getElementById("newTagInput").value = "";
                 document.getElementById("txDetailDialog").showModal();
             }
 
@@ -3433,7 +4095,7 @@
                     let newStatus = null;
 
                     if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
-                        if (!window.XLSX) throw new Error("엑셀 파서(SheetJS)를 불러오지 못했습니다. 오프라인 환경이라면 CSV로 변환해 업로드해 주세요.");
+                        if (!window.XLSX) throw new Error("엑셀 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 CSV 파일로 다시 올려 주세요.");
                         const buf = await file.arrayBuffer();
                         const wb = XLSX.read(buf, { type: "array" });
                         const ledgerSheetName = wb.SheetNames.find((s) => s.includes("가계부")) || wb.SheetNames[wb.SheetNames.length - 1];
@@ -3452,27 +4114,54 @@
                         }
                         parsedTxs = rowsToTransactions(parseCsvText(text));
                     } else {
-                        throw new Error("CSV 또는 XLSX 파일만 업로드할 수 있습니다.");
+                        throw new Error("CSV나 엑셀(XLSX) 파일만 올릴 수 있어요.");
+                    }
+
+                    if (!parsedTxs.length) {
+                        throw new Error("파일에서 거래 내역을 찾지 못했어요. 기존 데이터는 그대로 두었습니다.");
                     }
 
                     const existingIds = new Set(state.transactions.map((r) => r.거래ID));
+                    const existingLoose = new Set(state.transactions.map((r) => `${r.날짜}|${r.금액}|${r.내용}`));
                     const newRows = parsedTxs.filter((r) => !existingIds.has(r.거래ID));
                     const dupCount = parsedTxs.length - newRows.length;
+                    const looseDupCount = newRows.filter((r) => existingLoose.has(`${r.날짜}|${r.금액}|${r.내용}`)).length;
+                    const dupSuspectTotal = dupCount + looseDupCount;
                     const monthsFound = Array.from(new Set(parsedTxs.map((r) => r.날짜.slice(0, 7)))).sort();
 
-                    pendingUpload = { fileName: file.name, newRows, dupCount, totalRows: parsedTxs.length, monthsFound, newStatus };
+                    // 기능 4: 반영 전 사전 분류 점검
+                    const simClassified = classifyAll(newRows, {}, state.includeCoupang);
+                    const unclassCount = simClassified.filter((r) => r.실효대분류 === "미분류").length;
+                    const reviewCount = simClassified.filter((r) => Boolean(getReviewReason(r))).length;
+
+                    pendingUpload = {
+                        fileName: file.name,
+                        newRows,
+                        dupCount,
+                        looseDupCount,
+                        dupSuspectTotal,
+                        unclassCount,
+                        reviewCount,
+                        totalRows: parsedTxs.length,
+                        monthsFound,
+                        newStatus
+                    };
 
                     document.getElementById("previewFileName").textContent = file.name;
                     document.getElementById("previewStats").innerHTML = `
-                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">감지 기간</span><strong class="t-ink text-base">${monthsFound.map(fmtMonthDot).join(", ") || "없음"}</strong></div>
-                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">전체 파싱</span><strong class="t-ink tabular-nums text-base">${parsedTxs.length}건</strong></div>
-                        <div class="app-subtle rounded-xl p-3 border app-border-pos"><span class="t-pos block text-xs mb-1">신규 추가 예정</span><strong class="t-pos tabular-nums text-base">${newRows.length}건</strong></div>
-                        <div class="app-subtle rounded-xl p-3 border app-border-warn"><span class="t-warn block text-xs mb-1">중복 자동 스킵</span><strong class="t-warn tabular-nums text-base">${dupCount}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border app-border-pos"><span class="t-pos block text-xs mb-1">새 거래</span><strong class="t-pos tabular-nums text-base">${newRows.length}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">중복 의심</span><strong class="t-ink tabular-nums text-base">${dupSuspectTotal}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">미분류</span><strong class="t-ink tabular-nums text-base">${unclassCount}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border ${reviewCount > 0 ? "app-border-neg" : "app-border"}"><span class="${reviewCount > 0 ? "t-neg" : "t-subtle"} block text-xs mb-1">확인 필요</span><strong class="${reviewCount > 0 ? "t-neg" : "t-ink"} tabular-nums text-base">${reviewCount}건</strong></div>
                     `;
                     pv.classList.remove("hidden");
                 } catch (err) {
-                    fb.className = "rounded-xl p-4 text-sm badge-neg font-medium";
-                    fb.textContent = `파일 처리 실패: ${err.message}`;
+                    const rawMsg = String(err && err.message || "");
+                    const friendly = rawMsg.includes("컬럼")
+                        ? "날짜, 내용, 금액 열을 찾지 못했어요. 뱅크샐러드에서 내보낸 원본 파일인지 확인해 주세요."
+                        : (rawMsg || "파일을 읽는 중 문제가 생겼어요. 기존 데이터는 그대로 두었습니다.");
+                    fb.className = "rounded-xl p-4 text-[13.5px] badge-neg font-medium";
+                    fb.textContent = `업로드하지 못했어요: ${friendly}`;
                     fb.classList.remove("hidden");
                 }
             }
@@ -3734,6 +4423,36 @@
                     refilter();
                 });
                 document.getElementById("txPaymentFilter").addEventListener("change", refilter);
+                const txTagSel = document.getElementById("txTagFilter");
+                if (txTagSel) txTagSel.addEventListener("change", refilter);
+
+                // 기능 3: 새 목적 태그 추가 및 현재 거래에 부착
+                const addTagBtn = document.getElementById("addTagBtn");
+                if (addTagBtn) {
+                    const doAddTag = () => {
+                        if (!activeModalTxId) return;
+                        const input = document.getElementById("newTagInput");
+                        const tag = input.value.replace(/^#/, "").trim();
+                        if (!tag) return;
+                        const custom = getCustomTags();
+                        if (!DEFAULT_PURPOSE_TAGS.includes(tag) && !custom.includes(tag)) {
+                            state.overrides.__customTags = [...custom, tag];
+                        }
+                        const rawTx = state.transactions.find((t) => t.거래ID === activeModalTxId);
+                        if (rawTx) {
+                            if (!Array.isArray(rawTx.태그)) rawTx.태그 = [];
+                            if (!rawTx.태그.includes(tag)) rawTx.태그 = [...rawTx.태그, tag];
+                        }
+                        input.value = "";
+                        saveState();
+                        renderTxModalTags(activeModalTxId);
+                        renderAll();
+                    };
+                    addTagBtn.addEventListener("click", doAddTag);
+                    document.getElementById("newTagInput").addEventListener("keydown", (e) => {
+                        if (e.key === "Enter") { e.preventDefault(); doAddTag(); }
+                    });
+                }
 
                 document.getElementById("txViewGroupedBtn").addEventListener("click", () => {
                     state.txViewMode = "grouped";
@@ -3860,21 +4579,87 @@
 
                 document.getElementById("confirmMergeBtn").addEventListener("click", () => {
                     if (!pendingUpload) return;
-                    state.transactions = [...state.transactions, ...pendingUpload.newRows];
-                    if (pendingUpload.newStatus && pendingUpload.newStatus.assets.length > 0) {
-                        state.status = pendingUpload.newStatus;
+                    const summary = pendingUpload;
+                    lastUploadSnapshot = {
+                        prevTransactions: state.transactions.slice(),
+                        prevStatus: state.status,
+                        prevUpdatedAt: state.updatedAt,
+                        summary
+                    };
+                    state.transactions = [...state.transactions, ...summary.newRows];
+                    if (summary.newStatus && summary.newStatus.assets.length > 0) {
+                        state.status = summary.newStatus;
                     }
                     const now = new Date();
                     state.updatedAt = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`;
                     saveState();
+                    pendingUpload = null;
+                    document.getElementById("uploadPreviewBox").classList.add("hidden");
+                    renderAll();
 
                     const fb = document.getElementById("uploadFeedback");
-                    fb.className = "rounded-xl p-4 text-[14px] badge-pos font-medium";
-                    fb.textContent = `반영 완료: 신규 ${pendingUpload.newRows.length}건 추가, 중복 ${pendingUpload.dupCount}건 제외했습니다.`;
+                    fb.className = "rounded-xl p-4 border app-border app-subtle space-y-3";
+                    fb.innerHTML = `
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <p class="text-[14px] font-bold t-pos">반영 완료 · ${esc(summary.fileName)}</p>
+                            <button type="button" id="undoLastUploadBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold">방금 업로드 되돌리기</button>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12.5px]">
+                            <button type="button" data-upload-jump="new" class="app-card p-3 text-left app-row-hover transition">
+                                <span class="t-subtle block">새 거래 보기</span>
+                                <strong class="t-pos text-[15px] tabular-nums">${summary.newRows.length}건 ›</strong>
+                            </button>
+                            <button type="button" data-upload-jump="dup" class="app-card p-3 text-left app-row-hover transition">
+                                <span class="t-subtle block">중복 의심</span>
+                                <strong class="t-ink text-[15px] tabular-nums">${summary.dupSuspectTotal}건</strong>
+                            </button>
+                            <button type="button" data-upload-jump="unclass" class="app-card p-3 text-left app-row-hover transition">
+                                <span class="t-subtle block">미분류 보기</span>
+                                <strong class="t-ink text-[15px] tabular-nums">${summary.unclassCount}건 ›</strong>
+                            </button>
+                            <button type="button" data-upload-jump="review" class="app-card p-3 text-left app-row-hover transition">
+                                <span class="t-subtle block">확인 필요 열기</span>
+                                <strong class="${summary.reviewCount > 0 ? "t-neg" : "t-ink"} text-[15px] tabular-nums">${summary.reviewCount}건 ›</strong>
+                            </button>
+                        </div>
+                    `;
                     fb.classList.remove("hidden");
-                    document.getElementById("uploadPreviewBox").classList.add("hidden");
-                    pendingUpload = null;
-                    renderAll();
+
+                    fb.querySelector("#undoLastUploadBtn").addEventListener("click", () => {
+                        if (!lastUploadSnapshot) return;
+                        state.transactions = lastUploadSnapshot.prevTransactions;
+                        state.status = lastUploadSnapshot.prevStatus;
+                        state.updatedAt = lastUploadSnapshot.prevUpdatedAt;
+                        lastUploadSnapshot = null;
+                        saveState();
+                        renderAll();
+                        fb.className = "rounded-xl p-4 text-[13.5px] badge-neutral font-medium";
+                        fb.textContent = "방금 올린 업로드를 되돌려 이전 상태로 복구했어요.";
+                    });
+
+                    fb.querySelectorAll("[data-upload-jump]").forEach((btn) => {
+                        btn.addEventListener("click", () => {
+                            const mode = btn.getAttribute("data-upload-jump");
+                            if (mode === "review") {
+                                openReviewModal();
+                                return;
+                            }
+                            if (mode === "dup") {
+                                alert(`동일 거래 ${summary.dupCount}건은 자동 제외했고, 날짜 · 금액 · 내용이 같은 중복 의심 ${summary.looseDupCount}건은 거래 내역에서 확인해 주세요.`);
+                                return;
+                            }
+                            state.selectedMonth = "all";
+                            document.getElementById("txSearchInput").value = "";
+                            document.getElementById("txStatusFilter").value = "all";
+                            document.getElementById("txPaymentFilter").value = "all";
+                            if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
+                            document.getElementById("txCategoryFilter").value = mode === "unclass" ? "미분류" : "all";
+                            state.txViewMode = "flat";
+                            state.visibleLimit = PAGE_STEP;
+                            switchTab("tabBtnTransactions");
+                            renderAll();
+                        });
+                    });
                 });
 
                 document.getElementById("cancelMergeBtn").addEventListener("click", () => {
@@ -4002,6 +4787,105 @@
                     fb.textContent = "비밀번호가 성공적으로 변경되었습니다.";
                     fb.hidden = false;
                     setTimeout(() => pwdDlg.close(), 900);
+                });
+
+                // 기능 1: 확인 필요 모아보기 모달 이벤트
+                const reviewDlg = document.getElementById("reviewDialog");
+                if (reviewDlg) {
+                    reviewDlg.addEventListener("click", (e) => { if (e.target === reviewDlg) reviewDlg.close(); });
+                }
+                const reviewCloseBtn = document.getElementById("reviewCloseBtn");
+                if (reviewCloseBtn) reviewCloseBtn.addEventListener("click", () => reviewDlg.close());
+                const reviewUndoBtn = document.getElementById("reviewUndoBtn");
+                if (reviewUndoBtn) reviewUndoBtn.addEventListener("click", undoLastReview);
+
+                // 기능 2: 다가오는 결제와 만기 일정 모달 이벤트
+                const schedDlg = document.getElementById("scheduleDialog");
+                if (schedDlg) schedDlg.addEventListener("click", (e) => { if (e.target === schedDlg) schedDlg.close(); });
+                const schedClose = document.getElementById("scheduleCloseBtn");
+                if (schedClose) schedClose.addEventListener("click", () => schedDlg.close());
+
+                // 기능 5: 저장된 필터 모달 이벤트
+                const sfDlg = document.getElementById("savedFilterDialog");
+                if (sfDlg) sfDlg.addEventListener("click", (e) => { if (e.target === sfDlg) sfDlg.close(); });
+                document.getElementById("savedFilterSaveBtn").addEventListener("click", () => {
+                    const name = document.getElementById("savedFilterNameInput").value.trim();
+                    if (!name) { alert("필터 이름을 입력해 주세요."); return; }
+                    const list = getSavedFilters().slice();
+                    if (activeSavedFilterEditId) {
+                        const idx = list.findIndex((x) => x.id === activeSavedFilterEditId);
+                        if (idx >= 0) list[idx] = { ...list[idx], name };
+                    } else {
+                        list.push({ id: `sf_${Date.now()}`, name, ...getCurrentFilterSnapshot() });
+                    }
+                    state.overrides.__savedFilters = list;
+                    saveState();
+                    sfDlg.close();
+                    renderSavedFiltersBar();
+                });
+                document.getElementById("savedFilterDeleteBtn").addEventListener("click", () => {
+                    if (!activeSavedFilterEditId) return;
+                    if (!confirm("이 저장된 필터를 삭제할까요?")) return;
+                    state.overrides.__savedFilters = getSavedFilters().filter((x) => x.id !== activeSavedFilterEditId);
+                    saveState();
+                    sfDlg.close();
+                    renderSavedFiltersBar();
+                });
+
+                // 기능 5: 일괄 선택 · 같은 거래처 선택 · 일괄 변경 · 되돌리기
+                document.getElementById("txSelectModeBtn").addEventListener("click", () => {
+                    state.txSelectMode = !state.txSelectMode;
+                    if (!state.txSelectMode) state.txSelectedIds.clear();
+                    const all = getClassified();
+                    renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
+                });
+                document.getElementById("txBulkClearBtn").addEventListener("click", () => {
+                    state.txSelectedIds.clear();
+                    const all = getClassified();
+                    renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
+                });
+                document.getElementById("txSelectSameMerchantBtn").addEventListener("click", () => {
+                    if (!state.txSelectedIds.size) return;
+                    const names = new Set();
+                    for (const t of state.transactions) {
+                        if (state.txSelectedIds.has(t.거래ID)) names.add(String(t.내용 || "").trim());
+                    }
+                    const scopeRows = state.selectedMonth === "all"
+                        ? state.transactions
+                        : state.transactions.filter((r) => r.날짜.slice(0, 7) === state.selectedMonth);
+                    for (const t of scopeRows) {
+                        if (names.has(String(t.내용 || "").trim())) state.txSelectedIds.add(t.거래ID);
+                    }
+                    const all = getClassified();
+                    renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
+                });
+                document.getElementById("txBulkApplyBtn").addEventListener("click", () => {
+                    const targetIds = Array.from(state.txSelectedIds);
+                    if (!targetIds.length) return;
+                    const targetCat = document.getElementById("txBulkCatSelect").value;
+                    if (!confirm(`선택한 ${targetIds.length}건의 카테고리를 '${targetCat}'으로 바꿀까요?`)) return;
+                    const items = [];
+                    for (const id of targetIds) {
+                        const tx = state.transactions.find((t) => t.거래ID === id);
+                        if (!tx) continue;
+                        items.push({ txId: id, prevCat: tx.대분류 });
+                        tx.대분류 = targetCat;
+                    }
+                    state.bulkUndoSnapshot = { targetCat, items };
+                    state.txSelectedIds.clear();
+                    state.txSelectMode = false;
+                    saveState();
+                    renderAll();
+                });
+                document.getElementById("txBulkUndoBtn").addEventListener("click", () => {
+                    if (!state.bulkUndoSnapshot) return;
+                    for (const it of state.bulkUndoSnapshot.items) {
+                        const tx = state.transactions.find((t) => t.거래ID === it.txId);
+                        if (tx) tx.대분류 = it.prevCat;
+                    }
+                    state.bulkUndoSnapshot = null;
+                    saveState();
+                    renderAll();
                 });
             }
 
