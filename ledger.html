@@ -497,6 +497,10 @@
             box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
         }
         .tx-drag-handle { touch-action: none; cursor: grab; }
+        .tx-swipe-row { touch-action: pan-y; transition: transform 0.16s ease, background-color 0.16s ease; will-change: transform; }
+        .tx-swipe-row.swiping { transition: none; user-select: none; }
+        .tx-swipe-row.swipe-exclude { background-color: var(--neg-soft) !important; }
+        .tx-swipe-row.swipe-tag { background-color: var(--accent-soft) !important; }
         .help-tip-btn {
             width: 22px;
             height: 22px;
@@ -670,6 +674,11 @@
                                 class="w-10 h-10 rounded-full flex items-center justify-center t-ink app-row-hover transition shrink-0">
                             <span class="material-symbols-outlined text-[24px]">chevron_right</span>
                         </button>
+                        <button type="button" id="monthLockBtn" hidden aria-label="월 마감 잠금"
+                                class="h-9 px-2.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold whitespace-nowrap shrink-0 btn-secondary">
+                            <span id="monthLockIcon" class="material-symbols-outlined text-[16px]">lock_open</span>
+                            <span id="monthLockLabel">마감</span>
+                        </button>
                     </div>
                 </div>
             </header>
@@ -716,6 +725,8 @@
                     <div id="homeReviewEntry"></div>
                     <!-- 기능 2: 다가오는 결제와 만기 일정 1줄 진입 -->
                     <div id="homeScheduleEntry"></div>
+                    <!-- 기능 3(신규): 대표 목표 카드 1개 진입 -->
+                    <div id="homeGoalEntry"></div>
 
                     <!-- 2x2 콤팩트 요약 카드 (데스크톱 4열) -->
                     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -976,7 +987,17 @@
                                 <select id="txPaymentFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
                                 <select id="txTagFilter" class="app-control border px-3 py-2.5 text-[14px] min-h-[42px]"></select>
                             </div>
-                            <div class="flex justify-end">
+                            <div class="grid grid-cols-2 gap-2.5">
+                                <input type="text" id="txMinAmountInput" inputmode="numeric" autocomplete="off" placeholder="최소 금액 (원)" aria-label="최소 금액"
+                                       class="app-control border px-3 py-2.5 text-[14px] tabular-nums min-h-[42px] min-w-0">
+                                <input type="text" id="txMaxAmountInput" inputmode="numeric" autocomplete="off" placeholder="최대 금액 (원)" aria-label="최대 금액"
+                                       class="app-control border px-3 py-2.5 text-[14px] tabular-nums min-h-[42px] min-w-0">
+                            </div>
+                            <div class="flex flex-wrap justify-end gap-2">
+                                <button type="button" id="txOpenRulesBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12.5px] font-medium whitespace-nowrap inline-flex items-center gap-1">
+                                    <span class="material-symbols-outlined text-[15px]">rule</span>
+                                    분류 규칙
+                                </button>
                                 <button type="button" id="openSaveFilterBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12.5px] font-medium whitespace-nowrap inline-flex items-center gap-1">
                                     <span class="material-symbols-outlined text-[15px]">bookmark_add</span>
                                     현재 필터 저장
@@ -1040,6 +1061,21 @@
                             <p id="assetInvestReturn" class="text-[12px] mt-1 truncate tabular-nums"></p>
                         </div>
                     </div>
+
+                    <!-- 기능 2(신규): 월별 순자산 추이 그래프 (기본 펼침 · 접기/펼치기 가능) -->
+                    <details open id="netWorthChartCard" class="app-card overflow-hidden">
+                        <summary class="px-4 sm:px-6 py-4 flex items-center justify-between gap-2 cursor-pointer select-none list-none">
+                            <div class="min-w-0">
+                                <h2 class="text-[17px] font-bold t-ink">월별 순자산 추이</h2>
+                                <p class="text-[12.5px] t-subtle mt-0.5 truncate">막대를 누르면 그 달 상세를 볼 수 있어요</p>
+                            </div>
+                            <span class="material-symbols-outlined text-[20px] t-subtle shrink-0">expand_more</span>
+                        </summary>
+                        <div class="px-4 sm:px-6 pb-4 space-y-3 border-t app-border pt-3">
+                            <div id="netWorthChartWrap" class="w-full overflow-x-auto no-scrollbar"></div>
+                            <div id="netWorthChartDetail" class="app-subtle border app-border p-3.5 text-[13px] tabular-nums"></div>
+                        </div>
+                    </details>
 
                     <!-- 편집 모드 전용 바 -->
                     <div id="assetEditBar" hidden class="app-card px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-[13px]">
@@ -1210,6 +1246,10 @@
                     <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[19px]">upload_file</span>월별 데이터 업로드 · 백업</span>
                     <span class="material-symbols-outlined text-[18px] t-subtle">chevron_right</span>
                 </button>
+                <button type="button" id="openRulesBtn" class="btn-secondary w-full min-h-[44px] px-4 text-[14px] font-medium flex items-center justify-between">
+                    <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[19px]">rule</span>거래처 분류 규칙 관리</span>
+                    <span class="material-symbols-outlined text-[18px] t-subtle">chevron_right</span>
+                </button>
                 <button type="button" id="cloudRefreshBtn" class="btn-secondary w-full min-h-[44px] px-4 text-[14px] font-medium flex items-center justify-between">
                     <span class="flex items-center gap-2.5"><span class="material-symbols-outlined text-[19px]">sync</span>클라우드 지금 동기화</span>
                     <span class="material-symbols-outlined text-[18px] t-subtle">chevron_right</span>
@@ -1238,6 +1278,10 @@
                 <button type="submit" aria-label="닫기" class="p-1 rounded-lg t-subtle hover:t-ink">
                     <span class="material-symbols-outlined text-[20px]">close</span>
                 </button>
+            </div>
+            <div id="txClosedNotice" hidden class="badge-neg border app-border-neg px-3.5 py-2.5 rounded-xl text-[12.5px] font-medium flex items-center gap-2">
+                <span class="material-symbols-outlined text-[17px] shrink-0">lock</span>
+                <span>마감된 달이라 수정할 수 없어요. 먼저 상단 자물쇠 버튼으로 마감을 해제해 주세요.</span>
             </div>
             <div id="modalTxSummary" class="app-subtle border app-border p-4 space-y-2 text-[13.5px]"></div>
             <div class="space-y-1.5">
@@ -1270,11 +1314,95 @@
                     <button type="button" id="addTagBtn" class="btn-secondary px-3.5 py-2 min-h-[38px] text-[13px] font-medium whitespace-nowrap">추가</button>
                 </div>
             </div>
+            <!-- 기능 1(신규): 거래처 자동 분류 규칙 -->
+            <div id="txRuleSection" class="space-y-2 pt-2 border-t app-border">
+                <div class="flex items-center justify-between gap-2">
+                    <p id="txRuleTitle" class="text-[13px] font-medium t-muted">거래처 분류 규칙</p>
+                    <button type="button" id="txRuleManageLink" class="text-[12px] font-medium t-accent hover:underline whitespace-nowrap">규칙 목록 ›</button>
+                </div>
+                <p id="txRuleExistingHint" hidden class="text-[12px] t-accent leading-snug"></p>
+                <div class="flex items-center gap-2">
+                    <label for="ruleTagSelect" class="text-[12px] t-subtle whitespace-nowrap shrink-0">함께 붙일 태그</label>
+                    <select id="ruleTagSelect" class="app-control border px-2.5 py-1.5 text-[13px] min-h-[36px] min-w-0 flex-1"></select>
+                </div>
+                <p id="ruleImpactNote" class="text-[12px] t-subtle tabular-nums leading-snug"></p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" id="saveRuleOnlyBtn" class="btn-secondary px-2.5 py-2 min-h-[36px] text-[12px] font-medium whitespace-nowrap">규칙만 저장</button>
+                    <button type="button" id="saveRuleAndApplyBtn" class="btn-secondary px-2.5 py-2 min-h-[36px] text-[12px] font-semibold t-accent whitespace-nowrap">저장 + 기존 적용</button>
+                </div>
+            </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button type="submit" class="btn-secondary px-4 py-2 text-[13.5px] font-medium">취소</button>
                 <button type="button" id="saveOverrideBtn" class="btn-primary px-5 py-2 text-[13.5px] font-semibold">저장</button>
             </div>
         </form>
+    </dialog>
+
+    <!-- 스와이프 빠른 목적 태그 선택 다이얼로그 (기능 5) -->
+    <dialog id="swipeTagDialog" class="w-[92vw] max-w-sm shadow-2xl">
+        <form method="dialog" class="p-5 space-y-3.5">
+            <div class="flex items-center justify-between gap-2">
+                <h3 class="text-[16px] font-bold t-ink truncate">목적 태그 붙이기</h3>
+                <button type="submit" aria-label="닫기" class="w-9 h-9 rounded-full flex items-center justify-center t-subtle hover:t-ink">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+            <p id="swipeTagTargetName" class="text-[12.5px] t-subtle truncate"></p>
+            <div id="swipeTagButtonsWrap" class="flex flex-wrap gap-2"></div>
+            <div class="flex justify-end pt-1">
+                <button type="submit" class="btn-secondary px-4 py-2 text-[13px] font-medium">닫기</button>
+            </div>
+        </form>
+    </dialog>
+
+    <!-- 목표 카드 목록 · 관리 다이얼로그 (기능 3) -->
+    <dialog id="goalsDialog" class="w-[94vw] max-w-lg max-h-[88vh] shadow-2xl overflow-hidden">
+        <div class="flex flex-col max-h-[88vh]">
+            <div class="px-5 py-4 border-b app-border flex items-center justify-between gap-2 shrink-0">
+                <h3 class="text-[17px] font-bold t-ink truncate">목표 카드</h3>
+                <button type="button" id="goalsCloseBtn" aria-label="닫기" class="w-9 h-9 rounded-full flex items-center justify-center t-subtle hover:t-ink shrink-0">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+            <div class="p-4 overflow-y-auto space-y-4 flex-1">
+                <div id="goalsListWrap" class="space-y-2.5"></div>
+                <div class="app-subtle border app-border p-4 space-y-3">
+                    <p id="goalFormTitle" class="text-[13.5px] font-bold t-ink">새 목표 추가</p>
+                    <input type="text" id="goalNameInput" maxlength="24" placeholder="목표 이름 (예: 결혼 자금, 일본 여행)" class="app-control border w-full px-3 py-2 text-[14px]">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select id="goalTagSelect" class="app-control border px-3 py-2 text-[14px] min-h-[40px]"></select>
+                        <input type="number" id="goalTargetInput" min="0" step="10000" placeholder="목표 금액 (원)" class="app-control border px-3 py-2 text-[14px] tabular-nums min-h-[40px]">
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <input type="date" id="goalDateInput" class="app-control border px-3 py-2 text-[14px] min-h-[40px] flex-1 min-w-[150px]">
+                        <label class="inline-flex items-center gap-1.5 text-[12.5px] t-muted cursor-pointer select-none min-h-[36px]">
+                            <input type="checkbox" id="goalPrimaryCheck" class="app-check w-[18px] h-[18px]">
+                            <span>홈 대표</span>
+                        </label>
+                    </div>
+                    <div class="flex items-center justify-end gap-2">
+                        <button type="button" id="goalResetFormBtn" hidden class="btn-secondary px-3 py-2 text-[12.5px] font-medium">취소</button>
+                        <button type="button" id="goalSaveBtn" class="btn-primary px-4 py-2 text-[13px] font-semibold">목표 저장</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- 거래처 분류 규칙 목록 다이얼로그 -->
+    <dialog id="rulesDialog" class="w-[94vw] max-w-lg max-h-[88vh] shadow-2xl overflow-hidden">
+        <div class="flex flex-col max-h-[88vh]">
+            <div class="px-5 py-4 border-b app-border flex items-center justify-between gap-2 shrink-0">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-[17px] font-bold t-ink truncate">거래처 분류 규칙</h3>
+                    <span id="rulesCountBadge" class="badge-neutral px-2 py-0.5 rounded-full text-[11.5px] font-medium tabular-nums shrink-0">0개</span>
+                </div>
+                <button type="button" id="rulesCloseBtn" aria-label="닫기" class="w-9 h-9 rounded-full flex items-center justify-center t-subtle hover:t-ink shrink-0">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+            <div id="rulesListWrap" class="p-4 overflow-y-auto space-y-2.5 flex-1"></div>
+        </div>
     </dialog>
 
     <!-- 확인 필요 모아보기 다이얼로그 (기능 1) -->
@@ -1532,6 +1660,7 @@
                 txSelectedIds: new Set(),
                 bulkUndoSnapshot: null,
                 subgroupUndoSnapshot: null,
+                swipeUndoSnapshot: null,
                 monthlyBudget: 2500000,
                 sourceLabel: "",
                 updatedAt: "",
@@ -1594,9 +1723,15 @@
 
             function syncPrivacyUI() {
                 const btn = document.getElementById("privacyToggleBtn");
-                if (!btn) return;
-                btn.setAttribute("aria-pressed", state.hideAmounts ? "true" : "false");
-                btn.textContent = state.hideAmounts ? "금액 보기" : "금액 가리기";
+                if (btn) {
+                    btn.setAttribute("aria-pressed", state.hideAmounts ? "true" : "false");
+                    btn.textContent = state.hideAmounts ? "금액 보기" : "금액 가리기";
+                }
+                // 금액 가리기 상태에서는 금액 범위 검색 입력칸 숫자도 함께 마스킹
+                ["txMinAmountInput", "txMaxAmountInput"].forEach((id) => {
+                    const inp = document.getElementById(id);
+                    if (inp) inp.type = state.hideAmounts ? "password" : "text";
+                });
             }
 
             const TERM_HELP = {
@@ -1685,7 +1820,9 @@
                         결제수단: pay,
                         메모: String(r.메모 ?? "").trim(),
                         태그: Array.isArray(r.태그) ? r.태그.filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim()) : [],
-                        확인완료: r.확인완료 === true
+                        확인완료: r.확인완료 === true,
+                        수동분류: r.수동분류 === true,
+                        규칙분류: r.규칙분류 === true
                     };
                 });
             }
@@ -2587,7 +2724,8 @@
                 const monthSel = document.getElementById("monthSelect");
                 const opts = [`<option value="all">전체 기간 (${months.length}개월)</option>`];
                 for (const m of [...months].reverse()) {
-                    opts.push(`<option value="${esc(m)}">${esc(fmtMonthKorean(m))}</option>`);
+                    const lockMark = isMonthClosed(m) ? " (마감됨)" : "";
+                    opts.push(`<option value="${esc(m)}">${esc(fmtMonthKorean(m))}${lockMark}</option>`);
                 }
                 monthSel.innerHTML = opts.join("");
                 monthSel.value = state.selectedMonth;
@@ -2664,6 +2802,8 @@
                 renderAssets();
                 renderReviewEntries(allClassified);
                 renderScheduleEntry();
+                renderHomeGoalEntry();
+                syncMonthLockUI();
             }
 
             // 기능 2: 다가오는 결제와 만기 일정
@@ -2924,11 +3064,16 @@
                         applyReviewDecision(txId, action, newCat, newMemo);
                     });
                 });
+                bindSwipeActions(wrap, "[data-review-card]", "review");
             }
 
             function applyReviewDecision(txId, action, newCat, newMemo) {
                 const rawTx = state.transactions.find((t) => t.거래ID === txId);
                 if (!rawTx) return;
+                if (isMonthClosed(rawTx.날짜.slice(0, 7))) {
+                    alert("마감된 달의 거래는 수정할 수 없어요. 먼저 마감을 해제해 주세요.");
+                    return;
+                }
                 // 되돌리기용 직전 스냅샷 저장
                 state.reviewUndoStack.push({
                     txId,
@@ -2940,6 +3085,7 @@
                 rawTx.대분류 = newCat;
                 rawTx.메모 = newMemo;
                 rawTx.확인완료 = true;
+                rawTx.수동분류 = true;
                 if (action === "exclude") state.overrides[txId] = "내부이동제외";
                 else if (action === "confirm") state.overrides[txId] = "순수소비";
                 saveState();
@@ -2958,6 +3104,7 @@
                 }
                 if (snap.prevOverride === undefined) delete state.overrides[snap.txId];
                 else state.overrides[snap.txId] = snap.prevOverride;
+                if (rawTx && Array.isArray(snap.prevTags)) rawTx.태그 = snap.prevTags;
                 saveState();
                 renderAll();
                 renderReviewModal();
@@ -3483,13 +3630,23 @@
                 return Array.isArray(raw) ? raw : [];
             }
 
+            function parseOptionalAmount(val) {
+                const s = String(val ?? "").trim();
+                if (!s) return null;
+                return Math.max(0, parseAmount(s));
+            }
+
             function getCurrentFilterSnapshot() {
+                const minEl = document.getElementById("txMinAmountInput");
+                const maxEl = document.getElementById("txMaxAmountInput");
                 return {
                     q: document.getElementById("txSearchInput").value.trim(),
                     status: document.getElementById("txStatusFilter").value,
                     cat: document.getElementById("txCategoryFilter").value,
                     pay: document.getElementById("txPaymentFilter").value,
-                    tag: (document.getElementById("txTagFilter") || {}).value || "all"
+                    tag: (document.getElementById("txTagFilter") || {}).value || "all",
+                    minAmt: minEl ? minEl.value.trim() : "",
+                    maxAmt: maxEl ? maxEl.value.trim() : ""
                 };
             }
 
@@ -3500,6 +3657,10 @@
                 if (f.cat && f.cat !== "all") parts.push(`분류 ${f.cat}`);
                 if (f.pay && f.pay !== "all") parts.push(`결제 ${f.pay}`);
                 if (f.tag && f.tag !== "all") parts.push(`#${f.tag}`);
+                const minV = parseOptionalAmount(f.minAmt);
+                const maxV = parseOptionalAmount(f.maxAmt);
+                if (minV !== null) parts.push(`최소 ${fmtWon(minV)}`);
+                if (maxV !== null) parts.push(`최대 ${fmtWon(maxV)}`);
                 return parts.length ? parts.join(" · ") : "전체 조건 (필터 없음)";
             }
 
@@ -3531,6 +3692,8 @@
                         document.getElementById("txCategoryFilter").value = f.cat || "all";
                         document.getElementById("txPaymentFilter").value = f.pay || "all";
                         if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = f.tag || "all";
+                        if (document.getElementById("txMinAmountInput")) document.getElementById("txMinAmountInput").value = f.minAmt || "";
+                        if (document.getElementById("txMaxAmountInput")) document.getElementById("txMaxAmountInput").value = f.maxAmt || "";
                         state.visibleLimit = PAGE_STEP;
                         const all = getClassified();
                         renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
@@ -3577,8 +3740,11 @@
                 if (undoBar) {
                     const hasBulk = Boolean(state.bulkUndoSnapshot);
                     const hasMove = Boolean(state.subgroupUndoSnapshot);
-                    undoBar.hidden = !hasBulk && !hasMove;
-                    if (hasMove) {
+                    const hasSwipe = Boolean(state.swipeUndoSnapshot);
+                    undoBar.hidden = !hasBulk && !hasMove && !hasSwipe;
+                    if (hasSwipe) {
+                        document.getElementById("txBulkUndoText").textContent = state.swipeUndoSnapshot.message;
+                    } else if (hasMove) {
                         document.getElementById("txBulkUndoText").textContent = `'${state.subgroupUndoSnapshot.txName}'을 '${state.subgroupUndoSnapshot.targetGroup}'(으)로 옮겼어요`;
                     } else if (hasBulk) {
                         document.getElementById("txBulkUndoText").textContent = `${state.bulkUndoSnapshot.items.length}건 카테고리를 '${state.bulkUndoSnapshot.targetCat}'으로 바꿨어요`;
@@ -3593,6 +3759,10 @@
                 const cat = document.getElementById("txCategoryFilter");
                 const pay = document.getElementById("txPaymentFilter");
                 const tag = document.getElementById("txTagFilter");
+                const minEl = document.getElementById("txMinAmountInput");
+                const maxEl = document.getElementById("txMaxAmountInput");
+                const minV = minEl ? parseOptionalAmount(minEl.value) : null;
+                const maxV = maxEl ? parseOptionalAmount(maxEl.value) : null;
                 const q = document.getElementById("txSearchInput").value.trim();
 
                 const chips = [];
@@ -3601,6 +3771,8 @@
                 if (cat.value !== "all") chips.push({ key: "cat", label: cat.value });
                 if (pay.value !== "all") chips.push({ key: "pay", label: pay.value });
                 if (tag && tag.value !== "all") chips.push({ key: "tag", label: `#${tag.value}` });
+                if (minV !== null) chips.push({ key: "minAmt", label: `최소 ${fmtWon(minV)}` });
+                if (maxV !== null) chips.push({ key: "maxAmt", label: `최대 ${fmtWon(maxV)}` });
 
                 if (countEl) {
                     countEl.textContent = String(chips.length);
@@ -3633,6 +3805,8 @@
                         }
                         if (k === "pay") document.getElementById("txPaymentFilter").value = "all";
                         if (k === "tag" && document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
+                        if (k === "minAmt" && document.getElementById("txMinAmountInput")) document.getElementById("txMinAmountInput").value = "";
+                        if (k === "maxAmt" && document.getElementById("txMaxAmountInput")) document.getElementById("txMaxAmountInput").value = "";
                         state.visibleLimit = PAGE_STEP;
                         const all = getClassified();
                         renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
@@ -3646,6 +3820,8 @@
                         document.getElementById("txCategoryFilter").value = "all";
                         document.getElementById("txPaymentFilter").value = "all";
                         if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
+                        if (document.getElementById("txMinAmountInput")) document.getElementById("txMinAmountInput").value = "";
+                        if (document.getElementById("txMaxAmountInput")) document.getElementById("txMaxAmountInput").value = "";
                         state.txViewMode = "flat";
                         state.txOpenGroups.clear();
                         state.visibleLimit = PAGE_STEP;
@@ -3722,6 +3898,10 @@
             }
 
             function openSubgroupRenameModal(label, items, catFilter) {
+                if (state.selectedMonth !== "all" && isMonthClosed(state.selectedMonth)) {
+                    alert("마감된 달의 분류는 수정하거나 없앨 수 없어요.");
+                    return;
+                }
                 activeSubgroupRename = { mode: "rename", label, txIds: items.map((x) => x.거래ID), catFilter };
                 const map = getTxSubgroupMap();
                 const hasCustom = activeSubgroupRename.txIds.some((id) => Boolean(map[id]));
@@ -3738,6 +3918,11 @@
 
             function moveTxToSubgroup(txId, targetGroup, fromGroup, txName) {
                 if (!txId || !targetGroup || targetGroup === fromGroup) return;
+                const rawTx = state.transactions.find((t) => t.거래ID === txId);
+                if (rawTx && isMonthClosed(rawTx.날짜.slice(0, 7))) {
+                    alert("마감된 달의 거래는 옮길 수 없어요.");
+                    return;
+                }
                 if (!state.overrides.__txSubgroupOverrides || typeof state.overrides.__txSubgroupOverrides !== "object") {
                     state.overrides.__txSubgroupOverrides = {};
                 }
@@ -4007,6 +4192,8 @@
                 const catFilter = document.getElementById("txCategoryFilter").value;
                 const payFilter = document.getElementById("txPaymentFilter").value;
                 const tagFilter = (document.getElementById("txTagFilter") || {}).value || "all";
+                const minAmt = parseOptionalAmount((document.getElementById("txMinAmountInput") || {}).value);
+                const maxAmt = parseOptionalAmount((document.getElementById("txMaxAmountInput") || {}).value);
 
                 renderTxActiveChips();
                 renderTxTagSummary(scopeRows);
@@ -4023,6 +4210,8 @@
                     if (catFilter !== "all" && r.실효대분류 !== catFilter) return false;
                     if (payFilter !== "all" && r.결제수단 !== payFilter) return false;
                     if (tagFilter !== "all" && !(Array.isArray(r.태그) && r.태그.includes(tagFilter))) return false;
+                    if (minAmt !== null && Math.abs(r.금액) < minAmt) return false;
+                    if (maxAmt !== null && Math.abs(r.금액) > maxAmt) return false;
                     if (q) {
                         const customSub = getTxSubgroupMap()[r.거래ID] || "";
                         const hay = `${r.내용} ${r.대분류} ${r.소분류} ${customSub} ${r.결제수단} ${r.메모}`.toLowerCase();
@@ -4167,12 +4356,531 @@
                         `;
                     }).join("");
                     bindTxRowClicks(flatWrap);
+                    if (!state.txSelectMode) bindSwipeActions(flatWrap, "[data-tx-id]", "list");
                 }
 
                 document.getElementById("txPageInfo").textContent = `${visible.length}건 / 전체 ${filtered.length}건`;
                 if (filtered.length > visible.length) loadMore.classList.remove("hidden");
                 else loadMore.classList.add("hidden");
                 syncTxViewUI();
+            }
+
+            // 기능 5: 스와이프 좌(제외 처리) / 우(목적 태그 빠른 선택) — 세로 스크롤 충돌 방지
+            function openSwipeTagDialog(txId, fromReview) {
+                const rawTx = state.transactions.find((t) => t.거래ID === txId);
+                if (!rawTx) return;
+                if (isMonthClosed(rawTx.날짜.slice(0, 7))) {
+                    alert("마감된 달의 거래는 태그를 수정할 수 없어요.");
+                    return;
+                }
+                const dlg = document.getElementById("swipeTagDialog");
+                const nameEl = document.getElementById("swipeTagTargetName");
+                const wrap = document.getElementById("swipeTagButtonsWrap");
+                if (!dlg || !nameEl || !wrap) return;
+                nameEl.textContent = `${rawTx.내용} · ${fmtWon(rawTx.금액, true)}`;
+                const curTags = new Set(Array.isArray(rawTx.태그) ? rawTx.태그 : []);
+                wrap.innerHTML = getAllPurposeTags().map((t) => {
+                    const active = curTags.has(t);
+                    return `<button type="button" data-swipe-tag="${esc(t)}" class="${active ? "btn-primary" : "btn-secondary"} px-3 py-1.5 min-h-[36px] rounded-full text-[13px] font-medium">#${esc(t)}</button>`;
+                }).join("");
+                wrap.querySelectorAll("[data-swipe-tag]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const tag = btn.getAttribute("data-swipe-tag");
+                        const prevTags = Array.isArray(rawTx.태그) ? rawTx.태그.slice() : [];
+                        const has = prevTags.includes(tag);
+                        rawTx.태그 = has ? prevTags.filter((x) => x !== tag) : [...prevTags, tag];
+                        if (fromReview) {
+                            state.reviewUndoStack.push({
+                                txId,
+                                prevCat: rawTx.대분류,
+                                prevMemo: rawTx.메모,
+                                prevDone: rawTx.확인완료 === true,
+                                prevTags,
+                                prevOverride: Object.prototype.hasOwnProperty.call(state.overrides, txId) ? state.overrides[txId] : undefined
+                            });
+                        } else {
+                            state.bulkUndoSnapshot = null;
+                            state.subgroupUndoSnapshot = null;
+                            state.swipeUndoSnapshot = {
+                                txId,
+                                prevTags,
+                                prevDone: rawTx.확인완료 === true,
+                                prevOverride: Object.prototype.hasOwnProperty.call(state.overrides, txId) ? state.overrides[txId] : undefined,
+                                message: `'${rawTx.내용}'에 #${tag} 태그를 ${has ? "뗐어요" : "붙였어요"}`
+                            };
+                        }
+                        saveState();
+                        dlg.close();
+                        renderAll();
+                        if (fromReview) renderReviewModal();
+                    });
+                });
+                dlg.showModal();
+            }
+
+            function bindSwipeActions(container, selector, mode) {
+                container.querySelectorAll(selector).forEach((el) => {
+                    el.classList.add("tx-swipe-row");
+                    const txId = mode === "review" ? el.getAttribute("data-review-card") : el.getAttribute("data-tx-id");
+                    if (!txId) return;
+                    let sx = 0, sy = 0, dx = 0, active = false, cancelled = false, pointerId = null;
+
+                    const resetStyle = () => {
+                        el.classList.remove("swiping", "swipe-exclude", "swipe-tag");
+                        el.style.transform = "";
+                    };
+                    el.addEventListener("pointerdown", (e) => {
+                        if (e.target.closest("button, select, input, a")) return;
+                        if (e.pointerType === "mouse" && e.button !== 0) return;
+                        const rawTx = state.transactions.find((t) => t.거래ID === txId);
+                        if (!rawTx || isMonthClosed(rawTx.날짜.slice(0, 7))) return;
+                        sx = e.clientX;
+                        sy = e.clientY;
+                        dx = 0;
+                        active = true;
+                        cancelled = false;
+                        pointerId = e.pointerId;
+                    });
+                    el.addEventListener("pointermove", (e) => {
+                        if (!active || cancelled || e.pointerId !== pointerId) return;
+                        const curDx = e.clientX - sx;
+                        const curDy = e.clientY - sy;
+                        // 세로 스크롤 의도가 크면 스와이프를 즉시 포기
+                        if (Math.abs(curDy) > 12 && Math.abs(curDy) > Math.abs(curDx)) {
+                            cancelled = true;
+                            resetStyle();
+                            return;
+                        }
+                        if (Math.abs(curDx) < 14) return;
+                        dx = Math.max(-96, Math.min(96, curDx));
+                        el.classList.add("swiping");
+                        el.style.transform = `translateX(${dx}px)`;
+                        el.classList.toggle("swipe-exclude", dx <= -40);
+                        el.classList.toggle("swipe-tag", dx >= 40);
+                    });
+                    const endSwipe = (e) => {
+                        if (!active || e.pointerId !== pointerId) return;
+                        const finalDx = dx;
+                        const wasCancelled = cancelled;
+                        active = false;
+                        cancelled = false;
+                        dx = 0;
+                        resetStyle();
+                        if (wasCancelled || Math.abs(finalDx) < 72) return;
+                        txDragSuppressClickUntil = Date.now() + 240;
+                        if (finalDx <= -72) {
+                            const rawTx = state.transactions.find((t) => t.거래ID === txId);
+                            if (!rawTx || isMonthClosed(rawTx.날짜.slice(0, 7))) return;
+                            if (mode === "review") {
+                                const catEl = el.querySelector("[data-review-cat]");
+                                const memoEl = el.querySelector("[data-review-memo]");
+                                applyReviewDecision(txId, "exclude", catEl ? catEl.value : rawTx.대분류, memoEl ? memoEl.value.trim() : rawTx.메모);
+                            } else {
+                                state.bulkUndoSnapshot = null;
+                                state.subgroupUndoSnapshot = null;
+                                state.swipeUndoSnapshot = {
+                                    txId,
+                                    prevTags: Array.isArray(rawTx.태그) ? rawTx.태그.slice() : [],
+                                    prevDone: rawTx.확인완료 === true,
+                                    prevOverride: Object.prototype.hasOwnProperty.call(state.overrides, txId) ? state.overrides[txId] : undefined,
+                                    message: `'${rawTx.내용}' 거래를 제외 처리했어요`
+                                };
+                                rawTx.확인완료 = true;
+                                rawTx.수동분류 = true;
+                                state.overrides[txId] = "내부이동제외";
+                                saveState();
+                                renderAll();
+                            }
+                        } else if (finalDx >= 72) {
+                            openSwipeTagDialog(txId, mode === "review");
+                        }
+                    };
+                    el.addEventListener("pointerup", endSwipe);
+                    el.addEventListener("pointercancel", () => { active = false; cancelled = false; dx = 0; resetStyle(); });
+                });
+            }
+
+            // 월 마감 잠금 헬퍼 (overrides.__closedMonths에 저장해 기존 동기화·백업 호환)
+            function getClosedMonths() {
+                const raw = state.overrides && state.overrides.__closedMonths;
+                return Array.isArray(raw) ? raw.filter((m) => /^\d{4}-\d{2}$/.test(String(m))) : [];
+            }
+
+            function isMonthClosed(ym) {
+                return Boolean(ym && ym !== "all" && getClosedMonths().includes(String(ym)));
+            }
+
+            function syncMonthLockUI() {
+                const btn = document.getElementById("monthLockBtn");
+                const icon = document.getElementById("monthLockIcon");
+                const label = document.getElementById("monthLockLabel");
+                if (!btn || !icon || !label) return;
+                if (state.selectedMonth === "all") {
+                    btn.hidden = true;
+                    return;
+                }
+                btn.hidden = false;
+                const closed = isMonthClosed(state.selectedMonth);
+                icon.textContent = closed ? "lock" : "lock_open";
+                label.textContent = closed ? "마감됨" : "마감";
+                btn.setAttribute("aria-pressed", closed ? "true" : "false");
+                btn.setAttribute("aria-label", closed ? "월 마감 해제" : "월 마감 잠금");
+                btn.className = `h-9 px-2.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold whitespace-nowrap shrink-0 ${closed ? "badge-neg border app-border-neg" : "btn-secondary"}`;
+            }
+
+            // 프로토타입 오염 키 차단용 공용 체크
+            function isSafeKey(k) {
+                return typeof k === "string" && k.length > 0 && k !== "__proto__" && k !== "constructor" && k !== "prototype";
+            }
+
+            // 거래처 분류 규칙 헬퍼 (overrides.__categoryRules에 저장해 기존 동기화·백업 100% 호환)
+            function normalizeMerchantKey(name) {
+                return String(name || "").trim().toLowerCase();
+            }
+
+            function getCategoryRules() {
+                const raw = state.overrides && state.overrides.__categoryRules;
+                return Array.isArray(raw) ? raw.filter((r) => r && r.merchant && r.category) : [];
+            }
+
+            function findCategoryRule(merchantName) {
+                const key = normalizeMerchantKey(merchantName);
+                if (!key) return null;
+                return getCategoryRules().find((r) => normalizeMerchantKey(r.merchant) === key) || null;
+            }
+
+            function isManualTx(rawTx) {
+                if (!rawTx) return false;
+                const ov = state.overrides && state.overrides[rawTx.거래ID];
+                return rawTx.수동분류 === true || Boolean(ov && ov !== "auto");
+            }
+
+            function countRuleImpact(merchantName, targetCat, targetTag) {
+                const key = normalizeMerchantKey(merchantName);
+                let matched = 0, wouldChange = 0, manualSkipped = 0;
+                for (const t of state.transactions) {
+                    if (normalizeMerchantKey(t.내용) !== key) continue;
+                    matched++;
+                    if (isManualTx(t)) { manualSkipped++; continue; }
+                    const catDiff = t.대분류 !== targetCat;
+                    const tagDiff = Boolean(targetTag) && !(Array.isArray(t.태그) && t.태그.includes(targetTag));
+                    if (catDiff || tagDiff) wouldChange++;
+                }
+                return { matched, wouldChange, manualSkipped };
+            }
+
+            function applyRuleToRows(rows, rule, respectManual, respectClosed = true) {
+                if (!rule || rule.enabled === false) return 0;
+                const key = normalizeMerchantKey(rule.merchant);
+                let changed = 0;
+                for (const t of rows) {
+                    if (normalizeMerchantKey(t.내용) !== key) continue;
+                    if (respectClosed && isMonthClosed(String(t.날짜 || "").slice(0, 7))) continue;
+                    if (respectManual && isManualTx(t)) continue;
+                    let dirty = false;
+                    if (t.대분류 !== rule.category) { t.대분류 = rule.category; dirty = true; }
+                    if (rule.tag) {
+                        const tags = Array.isArray(t.태그) ? t.태그 : [];
+                        if (!tags.includes(rule.tag)) { t.태그 = [...tags, rule.tag]; dirty = true; }
+                    }
+                    if (!t.확인완료) { t.확인완료 = true; dirty = true; }
+                    t.규칙분류 = true;
+                    if (dirty) changed++;
+                }
+                return changed;
+            }
+
+            function applyAllRulesToRows(rows, respectManual = true) {
+                let changed = 0;
+                for (const rule of getCategoryRules()) {
+                    if (rule.enabled !== false) changed += applyRuleToRows(rows, rule, respectManual);
+                }
+                return changed;
+            }
+
+            function refreshTxRuleBox(merchantName) {
+                const hint = document.getElementById("txRuleExistingHint");
+                const title = document.getElementById("txRuleTitle");
+                const catSel = document.getElementById("txCategorySelect");
+                const tagSel = document.getElementById("ruleTagSelect");
+                const impact = document.getElementById("ruleImpactNote");
+                if (!hint || !title || !catSel || !tagSel || !impact) return;
+                const existing = findCategoryRule(merchantName);
+                title.textContent = existing ? "기존 거래처 규칙 수정" : "거래처 분류 규칙";
+                if (existing) {
+                    hint.hidden = false;
+                    hint.textContent = `이미 규칙이 있어요: '${existing.category}'${existing.tag ? ` · #${existing.tag}` : ""} (${existing.enabled === false ? "꺼짐" : "켜짐"}). 저장하면 기존 규칙을 고칩니다.`;
+                } else {
+                    hint.hidden = true;
+                    hint.textContent = "";
+                }
+                const imp = countRuleImpact(merchantName, catSel.value, tagSel.value);
+                impact.textContent = `같은 거래처 ${imp.matched}건 · 적용 시 ${imp.wouldChange}건 변경` + (imp.manualSkipped ? ` (수동 보정 ${imp.manualSkipped}건 보호)` : "");
+            }
+
+            function saveTxRuleFromModal(alsoApply) {
+                const rawTx = state.transactions.find((t) => t.거래ID === activeModalTxId);
+                if (!rawTx || !String(rawTx.내용 || "").trim()) return;
+                const merchant = String(rawTx.내용).trim();
+                const category = document.getElementById("txCategorySelect").value || "기타";
+                const tag = document.getElementById("ruleTagSelect").value || "";
+                const rules = getCategoryRules().slice();
+                const existingIdx = rules.findIndex((r) => normalizeMerchantKey(r.merchant) === normalizeMerchantKey(merchant));
+                const nextRule = existingIdx >= 0
+                    ? { ...rules[existingIdx], merchant, category, tag, enabled: true }
+                    : { id: `rule_${Date.now()}`, merchant, category, tag, enabled: true };
+                if (existingIdx >= 0) rules[existingIdx] = nextRule;
+                else rules.push(nextRule);
+                state.overrides.__categoryRules = rules;
+                let appliedCnt = 0;
+                if (alsoApply) {
+                    appliedCnt = applyRuleToRows(state.transactions, nextRule, true);
+                }
+                saveState();
+                renderAll();
+                refreshTxRuleBox(merchant);
+                const impact = document.getElementById("ruleImpactNote");
+                if (impact) {
+                    impact.textContent = alsoApply
+                        ? `규칙을 저장했고 기존 거래 ${appliedCnt}건에 적용했어요 (수동 보정 제외).`
+                        : "규칙을 저장했어요. 앞으로 새로 올리는 거래에 자동 적용됩니다.";
+                }
+            }
+
+            function renderRulesModal() {
+                const rules = getCategoryRules();
+                const badge = document.getElementById("rulesCountBadge");
+                if (badge) badge.textContent = `${rules.length}개`;
+                const wrap = document.getElementById("rulesListWrap");
+                if (!wrap) return;
+                if (!rules.length) {
+                    wrap.innerHTML = `<div class="py-10 text-center space-y-1.5">
+                        <span class="material-symbols-outlined text-[34px] t-tertiary inline-block">rule</span>
+                        <p class="text-[14.5px] font-semibold t-ink">저장된 분류 규칙이 없어요</p>
+                        <p class="text-[12.5px] t-subtle">거래를 눌러 상세 화면에서 규칙을 추가해 보세요</p>
+                    </div>`;
+                    return;
+                }
+                const cats = getAvailableCategories(getClassified());
+                const tags = getAllPurposeTags();
+                wrap.innerHTML = rules.map((r) => {
+                    const catOpts = cats.map((c) => `<option value="${esc(c)}" ${c === r.category ? "selected" : ""}>${esc(c)}</option>`).join("");
+                    const tagOpts = `<option value="">태그 없음</option>` + tags.map((t) => `<option value="${esc(t)}" ${t === r.tag ? "selected" : ""}>#${esc(t)}</option>`).join("");
+                    return `
+                        <div class="app-subtle border app-border p-3.5 space-y-2.5" data-rule-id="${esc(r.id)}">
+                            <div class="flex items-center justify-between gap-2">
+                                <p class="text-[14.5px] font-semibold t-ink truncate min-w-0 flex-1">${esc(r.merchant)}</p>
+                                <label class="inline-flex items-center gap-1.5 text-[12px] t-muted shrink-0 cursor-pointer select-none min-h-[32px]">
+                                    <input type="checkbox" data-rule-toggle ${r.enabled !== false ? "checked" : ""} class="app-check w-[18px] h-[18px]">
+                                    <span>${r.enabled !== false ? "켜짐" : "꺼짐"}</span>
+                                </label>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <select data-rule-cat class="app-control border px-2.5 py-1.5 text-[13px] min-h-[36px]">${catOpts}</select>
+                                <select data-rule-tag class="app-control border px-2.5 py-1.5 text-[13px] min-h-[36px]">${tagOpts}</select>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <button type="button" data-rule-delete class="btn-danger-ghost px-2.5 py-1.5 min-h-[34px] text-[12px] font-medium">삭제</button>
+                                <button type="button" data-rule-apply class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-medium">기존 거래에 적용</button>
+                            </div>
+                        </div>`;
+                }).join("");
+
+                wrap.querySelectorAll("[data-rule-id]").forEach((card) => {
+                    const id = card.getAttribute("data-rule-id");
+                    const saveEdit = (alsoApply) => {
+                        const rulesArr = getCategoryRules().map((r) => {
+                            if (r.id !== id) return r;
+                            return {
+                                ...r,
+                                enabled: card.querySelector("[data-rule-toggle]").checked,
+                                category: card.querySelector("[data-rule-cat]").value,
+                                tag: card.querySelector("[data-rule-tag]").value
+                            };
+                        });
+                        state.overrides.__categoryRules = rulesArr;
+                        if (alsoApply) {
+                            const updated = rulesArr.find((r) => r.id === id);
+                            if (updated) {
+                                const cnt = applyRuleToRows(state.transactions, updated, true);
+                                alert(`기존 거래 ${cnt}건에 규칙을 적용했어요 (수동 보정 제외).`);
+                            }
+                        }
+                        saveState();
+                        renderAll();
+                        renderRulesModal();
+                    };
+                    card.querySelector("[data-rule-toggle]").addEventListener("change", () => saveEdit(false));
+                    card.querySelector("[data-rule-cat]").addEventListener("change", () => saveEdit(false));
+                    card.querySelector("[data-rule-tag]").addEventListener("change", () => saveEdit(false));
+                    card.querySelector("[data-rule-apply]").addEventListener("click", () => saveEdit(true));
+                    card.querySelector("[data-rule-delete]").addEventListener("click", () => {
+                        const r = getCategoryRules().find((x) => x.id === id);
+                        if (!confirm(`'${r ? r.merchant : ""}' 규칙을 지울까요? 이미 분류된 거래는 그대로 유지됩니다.`)) return;
+                        state.overrides.__categoryRules = getCategoryRules().filter((x) => x.id !== id);
+                        saveState();
+                        renderRulesModal();
+                    });
+                });
+            }
+
+            let activeGoalEditId = null;
+
+            // 목적 태그 연결 목표 카드 헬퍼 (overrides.__goals에 저장해 기존 동기화·백업 호환)
+            function getGoals() {
+                const raw = state.overrides && state.overrides.__goals;
+                return Array.isArray(raw) ? raw.filter((g) => g && g.name && g.tag) : [];
+            }
+
+            function calcGoalProgress(goal) {
+                const tag = String(goal.tag || "").trim();
+                let net = 0, count = 0;
+                for (const t of state.transactions) {
+                    if (Array.isArray(t.태그) && t.태그.includes(tag)) {
+                        net += Number(t.금액) || 0;
+                        count++;
+                    }
+                }
+                const saved = Math.abs(Math.round(net));
+                const target = Math.max(0, Math.round(Number(goal.targetAmount) || 0));
+                const remain = Math.max(0, target - saved);
+                const pct = target > 0 ? Math.min(999, Math.round((saved / target) * 100)) : 0;
+                let daysText = "날짜 미지정";
+                if (goal.targetDate && /^\d{4}-\d{2}-\d{2}$/.test(goal.targetDate)) {
+                    const [y, m, d] = goal.targetDate.split("-").map(Number);
+                    const tgt = new Date(y, m - 1, d);
+                    const now = getRefDate();
+                    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                    const diff = Math.round((tgt - today) / (1000 * 60 * 60 * 24));
+                    daysText = diff > 0 ? `${diff}일 남음` : (diff === 0 ? "오늘 마감" : `${Math.abs(diff)}일 지남`);
+                }
+                return { saved, target, remain, pct, count, daysText };
+            }
+
+            function renderHomeGoalEntry() {
+                const el = document.getElementById("homeGoalEntry");
+                if (!el) return;
+                const goals = getGoals();
+                if (!goals.length) {
+                    el.innerHTML = `<button type="button" data-open-goals class="w-full app-card px-4 py-3 flex items-center justify-between gap-2 text-left app-row-hover transition">
+                        <span class="flex items-center gap-2 min-w-0">
+                            <span class="material-symbols-outlined text-[18px] t-subtle shrink-0">flag</span>
+                            <span class="text-[13.5px] font-medium t-muted truncate">목표 카드 만들기</span>
+                        </span>
+                        <span class="text-[12.5px] font-medium t-subtle shrink-0">추가 ›</span>
+                    </button>`;
+                } else {
+                    const primary = goals.find((g) => g.isPrimary) || goals[0];
+                    const p = calcGoalProgress(primary);
+                    el.innerHTML = `<button type="button" data-open-goals class="w-full app-card px-4 py-3.5 text-left app-row-hover transition space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="flex items-center gap-1.5 min-w-0">
+                                <span class="badge-accent px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0">#${esc(primary.tag)}</span>
+                                <span class="text-[14px] font-bold t-ink truncate">${esc(primary.name)}</span>
+                            </span>
+                            <span class="text-[12px] font-semibold t-pos tabular-nums shrink-0">${fmtPct(p.pct)} · ${esc(p.daysText)}</span>
+                        </div>
+                        <div class="w-full h-2 hero-track rounded-full overflow-hidden">
+                            <div class="h-full rounded-full" style="width:${Math.min(100, Math.max(0, p.pct))}%; background-color:var(--pos);"></div>
+                        </div>
+                        <p class="text-[12px] t-subtle tabular-nums truncate">모인 금액 ${fmtWon(p.saved)} · 남은 금액 ${fmtWon(p.remain)}</p>
+                    </button>`;
+                }
+                el.querySelectorAll("[data-open-goals]").forEach((btn) => btn.addEventListener("click", openGoalsModal));
+            }
+
+            function resetGoalForm() {
+                activeGoalEditId = null;
+                document.getElementById("goalFormTitle").textContent = "새 목표 추가";
+                document.getElementById("goalNameInput").value = "";
+                document.getElementById("goalTargetInput").value = "";
+                document.getElementById("goalDateInput").value = "";
+                document.getElementById("goalPrimaryCheck").checked = getGoals().length === 0;
+                document.getElementById("goalResetFormBtn").hidden = true;
+                const sel = document.getElementById("goalTagSelect");
+                if (sel) sel.innerHTML = getAllPurposeTags().map((t) => `<option value="${esc(t)}">#${esc(t)}</option>`).join("");
+            }
+
+            function renderGoalsModal() {
+                const wrap = document.getElementById("goalsListWrap");
+                if (!wrap) return;
+                const goals = getGoals();
+                const sel = document.getElementById("goalTagSelect");
+                if (sel) {
+                    const prevVal = sel.value;
+                    sel.innerHTML = getAllPurposeTags().map((t) => `<option value="${esc(t)}">#${esc(t)}</option>`).join("");
+                    if (prevVal) sel.value = prevVal;
+                }
+                if (!goals.length) {
+                    wrap.innerHTML = `<p class="text-center py-6 text-[13px] t-subtle">아직 등록한 목표가 없어요. 아래에서 목적 태그와 연결해 추가해 보세요.</p>`;
+                    return;
+                }
+                wrap.innerHTML = goals.map((g) => {
+                    const p = calcGoalProgress(g);
+                    return `
+                        <div class="app-card p-3.5 space-y-2" data-goal-id="${esc(g.id)}">
+                            <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0 flex-1">
+                                    <div class="flex flex-wrap items-center gap-1.5">
+                                        <span class="text-[14.5px] font-bold t-ink truncate">${esc(g.name)}</span>
+                                        <span class="badge-accent px-2 py-0.5 rounded-full text-[11px] font-medium">#${esc(g.tag)}</span>
+                                        ${g.isPrimary ? `<span class="badge-pos px-2 py-0.5 rounded-full text-[10.5px] font-medium">대표</span>` : ""}
+                                    </div>
+                                    <p class="text-[12px] t-subtle mt-0.5 tabular-nums">${esc(p.daysText)} · 연결 거래 ${p.count}건</p>
+                                </div>
+                                <span class="text-[13.5px] font-bold t-pos tabular-nums shrink-0">${fmtPct(p.pct)}</span>
+                            </div>
+                            <div class="w-full h-2 hero-track rounded-full overflow-hidden">
+                                <div class="h-full rounded-full" style="width:${Math.min(100, Math.max(0, p.pct))}%; background-color:var(--pos);"></div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 text-[12px] tabular-nums">
+                                <span class="t-ink font-medium">모인 금액 ${fmtWon(p.saved)}</span>
+                                <span class="t-subtle">남은 금액 ${fmtWon(p.remain)}</span>
+                            </div>
+                            <div class="flex items-center justify-end gap-1.5 pt-1">
+                                <button type="button" data-goal-edit class="btn-secondary px-2.5 py-1 min-h-[32px] text-[12px] font-medium">수정</button>
+                                <button type="button" data-goal-delete class="btn-danger-ghost px-2.5 py-1 min-h-[32px] text-[12px] font-medium">삭제</button>
+                            </div>
+                        </div>`;
+                }).join("");
+
+                wrap.querySelectorAll("[data-goal-id]").forEach((card) => {
+                    const id = card.getAttribute("data-goal-id");
+                    card.querySelector("[data-goal-edit]").addEventListener("click", () => {
+                        const g = getGoals().find((x) => x.id === id);
+                        if (!g) return;
+                        activeGoalEditId = g.id;
+                        document.getElementById("goalFormTitle").textContent = "목표 수정";
+                        document.getElementById("goalNameInput").value = g.name;
+                        document.getElementById("goalTagSelect").value = g.tag;
+                        document.getElementById("goalTargetInput").value = g.targetAmount || "";
+                        document.getElementById("goalDateInput").value = g.targetDate || "";
+                        document.getElementById("goalPrimaryCheck").checked = Boolean(g.isPrimary);
+                        document.getElementById("goalResetFormBtn").hidden = false;
+                    });
+                    card.querySelector("[data-goal-delete]").addEventListener("click", () => {
+                        const g = getGoals().find((x) => x.id === id);
+                        if (!confirm(`'${g ? g.name : ""}' 목표를 지울까요? 거래 내역과 목적 태그는 그대로 유지됩니다.`)) return;
+                        state.overrides.__goals = getGoals().filter((x) => x.id !== id);
+                        if (activeGoalEditId === id) resetGoalForm();
+                        saveState();
+                        renderGoalsModal();
+                        renderHomeGoalEntry();
+                    });
+                });
+            }
+
+            function openGoalsModal() {
+                resetGoalForm();
+                renderGoalsModal();
+                document.getElementById("goalsDialog").showModal();
+            }
+
+            function openRulesModal() {
+                const sDlg = document.getElementById("settingsDialog");
+                if (sDlg && sDlg.open) sDlg.close();
+                renderRulesModal();
+                document.getElementById("rulesDialog").showModal();
             }
 
             function openTxModal(txId) {
@@ -4207,6 +4915,22 @@
                 }
                 document.getElementById("overrideSelect").value = state.overrides[txId] || "auto";
                 renderTxModalTags(txId);
+                const ruleTagSel = document.getElementById("ruleTagSelect");
+                if (ruleTagSel) {
+                    const existingRule = findCategoryRule(tx.내용);
+                    ruleTagSel.innerHTML = `<option value="">태그 없음</option>` + getAllPurposeTags().map((t) => `<option value="${esc(t)}">#${esc(t)}</option>`).join("");
+                    ruleTagSel.value = existingRule && existingRule.tag ? existingRule.tag : "";
+                }
+                refreshTxRuleBox(tx.내용);
+                // 마감된 달 거래는 상세 모달 입력/저장 버튼 비활성화
+                const locked = isMonthClosed(tx.월 || tx.날짜.slice(0, 7));
+                const closedNotice = document.getElementById("txClosedNotice");
+                if (closedNotice) closedNotice.hidden = !locked;
+                ["txCategorySelect", "txSubgroupInput", "overrideSelect", "newTagInput", "addTagBtn", "saveOverrideBtn", "ruleTagSelect", "saveRuleOnlyBtn", "saveRuleAndApplyBtn"].forEach((id) => {
+                    const el = document.getElementById(id);
+                    if (el) el.disabled = locked;
+                });
+                document.querySelectorAll("#txTagButtonsWrap button").forEach((b) => { b.disabled = locked; });
                 document.getElementById("newTagInput").value = "";
                 document.getElementById("txDetailDialog").showModal();
             }
@@ -4214,6 +4938,125 @@
             function assetKey(kind, a, b, c) {
                 if (kind === "ins") return `ins|${a}|${b}|${c}`;
                 return `${kind}|${a}|${b}`;
+            }
+
+            // 월별 순자산 스냅샷 기록 및 추이 그래프 렌더 (overrides.__netWorthHistory 재사용)
+            function getNetWorthHistory() {
+                const raw = state.overrides && state.overrides.__netWorthHistory;
+                return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+            }
+
+            function recordAndRenderNetWorthChart(st, totalAssets, debtTotal, netWorth) {
+                const rawDate = String((st.customer && st.customer.기준일) || "").trim();
+                const dm = rawDate.match(/(\d{4})[.\-\/](\d{1,2})/);
+                const snapMonth = dm ? `${dm[1]}-${dm[2].padStart(2, "0")}` : null;
+                if (snapMonth && isSafeKey(snapMonth)) {
+                    if (!state.overrides.__netWorthHistory || typeof state.overrides.__netWorthHistory !== "object") {
+                        state.overrides.__netWorthHistory = {};
+                    }
+                    state.overrides.__netWorthHistory[snapMonth] = {
+                        netWorth: Math.round(netWorth),
+                        assets: Math.round(totalAssets),
+                        debt: Math.round(debtTotal),
+                        updatedAt: rawDate
+                    };
+                }
+                const wrap = document.getElementById("netWorthChartWrap");
+                const detail = document.getElementById("netWorthChartDetail");
+                if (!wrap || !detail) return;
+                const hist = getNetWorthHistory();
+                const monthsSet = new Set([...getMonths(), ...Object.keys(hist).filter((k) => /^\d{4}-\d{2}$/.test(k))]);
+                const months = Array.from(monthsSet).sort();
+                if (!months.length) {
+                    wrap.innerHTML = `<p class="text-[13px] t-subtle py-6 text-center">표시할 월별 자산 기록이 없어요.</p>`;
+                    detail.textContent = "자산 스냅샷이 저장되면 여기에 추이가 표시됩니다.";
+                    return;
+                }
+                const cGrid = readCssVar("--chart-grid", "#E5E5EA");
+                const cPos = readCssVar("--chart-sav", "#1E8E3E");
+                const cNeg = readCssVar("--chart-evt", "#D70015");
+                const cLbl = readCssVar("--chart-label", "#6E6E73");
+                const cLblAct = readCssVar("--chart-label-active", "#1D1D1F");
+
+                const data = months.map((m) => ({ m, rec: isSafeKey(m) ? (hist[m] || null) : null }));
+                const vals = data.filter((d) => d.rec).map((d) => Number(d.rec.netWorth) || 0);
+                const maxAbs = Math.max(1000000, ...vals.map((v) => Math.abs(v))) * 1.18;
+                const hasPos = vals.some((v) => v > 0);
+                const hasNeg = vals.some((v) => v < 0);
+                const maxV = hasPos ? maxAbs : 0;
+                const minV = hasNeg ? -maxAbs : 0;
+                const span = Math.max(1000000, maxV - minV);
+
+                const padL = 70, padR = 24, padB = 38, padT = 18;
+                const width = Math.max(420, padL + padR + data.length * 64);
+                const height = 210;
+                const chartH = height - padT - padB;
+                const yPos = (v) => padT + ((maxV - v) / span) * chartH;
+                const zeroY = yPos(0);
+                const groupW = (width - padL - padR) / data.length;
+                const bw = Math.min(28, groupW * 0.5);
+
+                const focusM = state.netWorthFocusMonth && months.includes(state.netWorthFocusMonth)
+                    ? state.netWorthFocusMonth
+                    : (snapMonth && months.includes(snapMonth) ? snapMonth : months[months.length - 1]);
+
+                const ticks = [maxV, maxV > 0 && minV < 0 ? 0 : (maxV + minV) / 2, minV];
+                const gridLines = ticks.map((v) => {
+                    const y = yPos(v);
+                    const manVal = Math.round(v / 10000);
+                    const lbl = state.hideAmounts ? "•" : `${manVal < 0 ? "−" : ""}${Math.abs(manVal).toLocaleString("ko-KR")}만`;
+                    return `<line x1="${padL}" y1="${y}" x2="${width - padR}" y2="${y}" stroke="${cGrid}" stroke-dasharray="${v === 0 ? "none" : "3,3"}"/>
+                            <text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11.5" fill="${cLbl}">${lbl}</text>`;
+                }).join("");
+
+                const bars = data.map((d, i) => {
+                    const gx = padL + groupW * i;
+                    const cx = gx + groupW / 2;
+                    const isFocus = d.m === focusM;
+                    const shortM = d.m.slice(2).replace("-", ".");
+                    let bodyHtml = "";
+                    if (!d.rec) {
+                        // 스냅샷이 없는 달은 빈 점선 슬롯으로 표시해 억지로 잇지 않음
+                        const boxH = 26;
+                        const boxY = Math.min(padT + chartH - boxH - 4, Math.max(padT + 4, zeroY - boxH / 2));
+                        bodyHtml = `<rect x="${cx - bw / 2}" y="${boxY}" width="${bw}" height="${boxH}" rx="4" fill="none" stroke="${cLbl}" stroke-dasharray="3,3" opacity="0.45"/>`;
+                    } else {
+                        const val = Number(d.rec.netWorth) || 0;
+                        const topY = val >= 0 ? yPos(val) : zeroY;
+                        const barH = Math.max(4, Math.abs(yPos(val) - zeroY));
+                        bodyHtml = `<rect x="${cx - bw / 2}" y="${topY}" width="${bw}" height="${barH}" rx="5" fill="${val >= 0 ? cPos : cNeg}"/>`;
+                    }
+                    return `
+                        <g data-nw-month="${esc(d.m)}" class="cursor-pointer">
+                            <rect x="${gx + 2}" y="${padT}" width="${groupW - 4}" height="${chartH + padB - 6}" rx="8" fill="${isFocus ? cGrid : "transparent"}" opacity="${isFocus ? "0.35" : "0"}"/>
+                            ${bodyHtml}
+                            <text x="${cx}" y="${height - 12}" text-anchor="middle" font-size="12" font-weight="${isFocus ? "700" : "500"}" fill="${isFocus ? cLblAct : cLbl}">${shortM}</text>
+                        </g>`;
+                }).join("");
+
+                wrap.innerHTML = `<svg viewBox="0 0 ${width} ${height}" class="w-full h-auto max-h-[240px]">${gridLines}${bars}</svg>`;
+                wrap.querySelectorAll("[data-nw-month]").forEach((g) => {
+                    g.addEventListener("click", () => {
+                        state.netWorthFocusMonth = g.getAttribute("data-nw-month");
+                        recordAndRenderNetWorthChart(st, totalAssets, debtTotal, netWorth);
+                    });
+                });
+
+                const fEntry = data.find((d) => d.m === focusM);
+                if (!fEntry || !fEntry.rec) {
+                    detail.innerHTML = `<div class="flex items-center justify-between gap-2"><span class="font-bold t-ink">${esc(fmtMonthKorean(focusM))}</span><span class="t-subtle">저장된 자산 스냅샷 없음</span></div><p class="text-[12px] t-subtle mt-1">해당 월의 뱅샐현황 파일이 업로드되면 순자산이 기록됩니다.</p>`;
+                } else {
+                    const r = fEntry.rec;
+                    detail.innerHTML = `
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="font-bold t-ink">${esc(fmtMonthKorean(focusM))}</span>
+                            <span class="font-bold ${r.netWorth >= 0 ? "t-pos" : "t-neg"}">순자산 ${fmtWon(r.netWorth, true)}</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-[12.5px]">
+                            <div><span class="t-subtle block">금융 총자산</span><strong class="t-ink">${fmtWon(r.assets)}</strong></div>
+                            <div><span class="t-subtle block">본인 실질 부채</span><strong class="t-neg">${fmtWon(r.debt)}</strong></div>
+                        </div>`;
+                }
             }
 
             function renderAssets() {
@@ -4281,6 +5124,8 @@
                 const retEl = document.getElementById("assetInvestReturn");
                 retEl.textContent = fmtPct(invRet, 2, true);
                 retEl.className = `text-[12px] font-semibold mt-1 truncate tabular-nums ${invRet >= 0 ? "t-pos" : "t-neg"}`;
+
+                recordAndRenderNetWorthChart(st, total, debtTotal, netWorth);
 
                 const toggleBtnHtml = (key, hidden) => editMode ? `
                     <button type="button" data-hide-key="${esc(key)}" class="${hidden ? "btn-primary" : "btn-secondary"} px-2.5 py-1 min-h-[32px] text-[12px] font-medium whitespace-nowrap shrink-0">${hidden ? "보이기" : "가리기"}</button>
@@ -4534,8 +5379,10 @@
                     const dupSuspectTotal = dupCount + looseDupCount;
                     const monthsFound = Array.from(new Set(parsedTxs.map((r) => r.날짜.slice(0, 7)))).sort();
 
-                    // 기능 4: 반영 전 사전 분류 점검
-                    const simClassified = classifyAll(newRows, {}, state.includeCoupang);
+                    // 기능 4 + 분류 규칙: 반영 전 사전 분류 점검 (사본에만 규칙 시뮬레이션)
+                    const simRows = newRows.map((r) => ({ ...r, 태그: Array.isArray(r.태그) ? r.태그.slice() : [] }));
+                    const ruleMatchedCnt = applyAllRulesToRows(simRows, true);
+                    const simClassified = classifyAll(simRows, {}, state.includeCoupang);
                     const unclassCount = simClassified.filter((r) => r.실효대분류 === "미분류").length;
                     const reviewCount = simClassified.filter((r) => Boolean(getReviewReason(r))).length;
 
@@ -4547,6 +5394,7 @@
                         dupSuspectTotal,
                         unclassCount,
                         reviewCount,
+                        ruleMatchedCnt,
                         totalRows: parsedTxs.length,
                         monthsFound,
                         newStatus
@@ -4830,6 +5678,10 @@
                 document.getElementById("txPaymentFilter").addEventListener("change", refilter);
                 const txTagSel = document.getElementById("txTagFilter");
                 if (txTagSel) txTagSel.addEventListener("change", refilter);
+                ["txMinAmountInput", "txMaxAmountInput"].forEach((id) => {
+                    const inp = document.getElementById(id);
+                    if (inp) inp.addEventListener("input", refilter);
+                });
 
                 // 기능 3: 새 목적 태그 추가 및 현재 거래에 부착
                 const addTagBtn = document.getElementById("addTagBtn");
@@ -4892,6 +5744,11 @@
 
                 document.getElementById("saveOverrideBtn").addEventListener("click", () => {
                     if (!activeModalTxId) return;
+                    const lockChk = state.transactions.find((t) => t.거래ID === activeModalTxId);
+                    if (lockChk && isMonthClosed(lockChk.날짜.slice(0, 7))) {
+                        alert("마감된 달의 거래는 수정할 수 없어요.");
+                        return;
+                    }
                     const val = document.getElementById("overrideSelect").value;
                     const catSel = document.getElementById("txCategorySelect");
                     const newCat = catSel ? catSel.value : "";
@@ -4899,12 +5756,14 @@
                     const rawTx = state.transactions.find((t) => t.거래ID === activeModalTxId);
                     if (rawTx && newCat && newCat !== initCat) {
                         rawTx.대분류 = newCat;
+                        rawTx.수동분류 = true;
                     }
                     // 기존 '결혼' 보정이 다른 카테고리로 옮긴 값을 다시 덮어쓰지 않도록 해제
                     if (val === "auto" || (val === "결혼" && newCat && newCat !== initCat && newCat !== "결혼")) {
                         delete state.overrides[activeModalTxId];
                     } else {
                         state.overrides[activeModalTxId] = val;
+                        if (rawTx) rawTx.수동분류 = true;
                     }
                     const subInput = document.getElementById("txSubgroupInput");
                     if (subInput) {
@@ -5014,6 +5873,7 @@
                         prevUpdatedAt: state.updatedAt,
                         summary
                     };
+                    applyAllRulesToRows(summary.newRows, true);
                     state.transactions = [...state.transactions, ...summary.newRows];
                     if (summary.newStatus && summary.newStatus.assets.length > 0) {
                         state.status = summary.newStatus;
@@ -5116,9 +5976,18 @@
                         if (!Array.isArray(parsed.transactions)) throw new Error("올바른 백업 JSON이 아닙니다.");
                         state.transactions = assignTxIds(parsed.transactions);
                         state.status = parsed.status || state.status;
-                        state.overrides = parsed.overrides || {};
-                        if (parsed.hiddenItems && typeof parsed.hiddenItems === "object") {
-                            state.hiddenItems = parsed.hiddenItems;
+                        const rawOv = parsed.overrides && typeof parsed.overrides === "object" && !Array.isArray(parsed.overrides) ? parsed.overrides : {};
+                        const cleanOv = {};
+                        for (const k of Object.keys(rawOv)) {
+                            if (isSafeKey(k)) cleanOv[k] = rawOv[k];
+                        }
+                        state.overrides = cleanOv;
+                        if (parsed.hiddenItems && typeof parsed.hiddenItems === "object" && !Array.isArray(parsed.hiddenItems)) {
+                            const cleanHidden = {};
+                            for (const k of Object.keys(parsed.hiddenItems)) {
+                                if (isSafeKey(k)) cleanHidden[k] = Boolean(parsed.hiddenItems[k]);
+                            }
+                            state.hiddenItems = cleanHidden;
                         }
                         if (Array.isArray(parsed.fixedExpenses)) state.fixedExpenses = parsed.fixedExpenses;
                         if (Number(parsed.monthlyBudget) > 0) state.monthlyBudget = Number(parsed.monthlyBudget);
@@ -5292,14 +6161,23 @@
                 document.getElementById("txBulkApplyBtn").addEventListener("click", () => {
                     const targetIds = Array.from(state.txSelectedIds);
                     if (!targetIds.length) return;
+                    const hasLocked = targetIds.some((id) => {
+                        const t = state.transactions.find((x) => x.거래ID === id);
+                        return t && isMonthClosed(t.날짜.slice(0, 7));
+                    });
+                    if (hasLocked) {
+                        alert("마감된 달의 거래가 포함되어 있어 일괄 변경할 수 없어요. 먼저 마감을 해제해 주세요.");
+                        return;
+                    }
                     const targetCat = document.getElementById("txBulkCatSelect").value;
                     if (!confirm(`선택한 ${targetIds.length}건의 카테고리를 '${targetCat}'으로 바꿀까요?`)) return;
                     const items = [];
                     for (const id of targetIds) {
                         const tx = state.transactions.find((t) => t.거래ID === id);
                         if (!tx) continue;
-                        items.push({ txId: id, prevCat: tx.대분류 });
+                        items.push({ txId: id, prevCat: tx.대분류, prevManual: tx.수동분류 === true });
                         tx.대분류 = targetCat;
+                        tx.수동분류 = true;
                     }
                     state.bulkUndoSnapshot = { targetCat, items };
                     state.txSelectedIds.clear();
@@ -5307,7 +6185,84 @@
                     saveState();
                     renderAll();
                 });
+                document.getElementById("monthLockBtn").addEventListener("click", () => {
+                    const ym = state.selectedMonth;
+                    if (!ym || ym === "all") return;
+                    const closed = getClosedMonths();
+                    if (closed.includes(ym)) {
+                        if (!confirm(`${fmtMonthKorean(ym)} 마감을 해제할까요? 해제하면 해당 달 거래를 다시 수정할 수 있어요.`)) return;
+                        state.overrides.__closedMonths = closed.filter((m) => m !== ym);
+                    } else {
+                        state.overrides.__closedMonths = Array.from(new Set([...closed, ym]));
+                    }
+                    saveState();
+                    renderAll();
+                });
+
+                const stDlg = document.getElementById("swipeTagDialog");
+                if (stDlg) stDlg.addEventListener("click", (e) => { if (e.target === stDlg) stDlg.close(); });
+
+                const goalsDlg = document.getElementById("goalsDialog");
+                if (goalsDlg) goalsDlg.addEventListener("click", (e) => { if (e.target === goalsDlg) goalsDlg.close(); });
+                document.getElementById("goalsCloseBtn").addEventListener("click", () => document.getElementById("goalsDialog").close());
+                document.getElementById("goalResetFormBtn").addEventListener("click", resetGoalForm);
+                document.getElementById("goalSaveBtn").addEventListener("click", () => {
+                    const name = document.getElementById("goalNameInput").value.trim();
+                    const tag = document.getElementById("goalTagSelect").value;
+                    const targetAmount = Math.max(0, parseAmount(document.getElementById("goalTargetInput").value));
+                    const targetDate = document.getElementById("goalDateInput").value.trim();
+                    const isPrimary = document.getElementById("goalPrimaryCheck").checked;
+                    if (!name) { alert("목표 이름을 입력해 주세요."); return; }
+                    if (!tag) { alert("연결할 목적 태그를 골라 주세요."); return; }
+                    if (targetAmount <= 0) { alert("목표 금액을 0원보다 크게 입력해 주세요."); return; }
+                    let goals = getGoals().slice();
+                    if (isPrimary) goals = goals.map((g) => ({ ...g, isPrimary: false }));
+                    const nextGoal = { id: activeGoalEditId || `goal_${Date.now()}`, name, tag, targetAmount, targetDate, isPrimary };
+                    if (activeGoalEditId) goals = goals.map((g) => g.id === activeGoalEditId ? nextGoal : g);
+                    else goals.push(nextGoal);
+                    if (!goals.some((g) => g.isPrimary)) goals[0].isPrimary = true;
+                    state.overrides.__goals = goals;
+                    saveState();
+                    resetGoalForm();
+                    renderGoalsModal();
+                    renderHomeGoalEntry();
+                });
+
+                const rulesDlg = document.getElementById("rulesDialog");
+                if (rulesDlg) rulesDlg.addEventListener("click", (e) => { if (e.target === rulesDlg) rulesDlg.close(); });
+                document.getElementById("rulesCloseBtn").addEventListener("click", () => document.getElementById("rulesDialog").close());
+                document.getElementById("openRulesBtn").addEventListener("click", openRulesModal);
+                document.getElementById("txOpenRulesBtn").addEventListener("click", openRulesModal);
+                document.getElementById("txRuleManageLink").addEventListener("click", () => {
+                    document.getElementById("txDetailDialog").close();
+                    openRulesModal();
+                });
+                document.getElementById("txCategorySelect").addEventListener("change", () => {
+                    const t = state.transactions.find((x) => x.거래ID === activeModalTxId);
+                    if (t) refreshTxRuleBox(t.내용);
+                });
+                document.getElementById("ruleTagSelect").addEventListener("change", () => {
+                    const t = state.transactions.find((x) => x.거래ID === activeModalTxId);
+                    if (t) refreshTxRuleBox(t.내용);
+                });
+                document.getElementById("saveRuleOnlyBtn").addEventListener("click", () => saveTxRuleFromModal(false));
+                document.getElementById("saveRuleAndApplyBtn").addEventListener("click", () => saveTxRuleFromModal(true));
+
                 document.getElementById("txBulkUndoBtn").addEventListener("click", () => {
+                    if (state.swipeUndoSnapshot) {
+                        const snap = state.swipeUndoSnapshot;
+                        const tx = state.transactions.find((t) => t.거래ID === snap.txId);
+                        if (tx) {
+                            tx.확인완료 = snap.prevDone;
+                            if (Array.isArray(snap.prevTags)) tx.태그 = snap.prevTags;
+                        }
+                        if (snap.prevOverride === undefined) delete state.overrides[snap.txId];
+                        else state.overrides[snap.txId] = snap.prevOverride;
+                        state.swipeUndoSnapshot = null;
+                        saveState();
+                        renderAll();
+                        return;
+                    }
                     if (state.subgroupUndoSnapshot) {
                         const snap = state.subgroupUndoSnapshot;
                         if (!state.overrides.__txSubgroupOverrides) state.overrides.__txSubgroupOverrides = {};
