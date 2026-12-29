@@ -11,11 +11,25 @@ export function fmtDateDot(d) {
 
 export function normalizeDateStr(val, xlsxLib = null) {
     if (val == null || val === "") return "";
+    if (val instanceof Date && !Number.isNaN(val.getTime())) {
+        return `${val.getFullYear()}-${String(val.getMonth() + 1).padStart(2, "0")}-${String(val.getDate()).padStart(2, "0")}`;
+    }
     const lib = xlsxLib || (typeof globalThis !== "undefined" ? globalThis.XLSX : null);
-    if (typeof val === "number" && lib && lib.SSF) {
-        const parsed = lib.SSF.parse_date_code(val);
-        if (parsed) {
-            return `${parsed.y}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`;
+    if (typeof val === "number" && Number.isFinite(val)) {
+        if (lib && lib.SSF && typeof lib.SSF.parse_date_code === "function") {
+            const parsed = lib.SSF.parse_date_code(val);
+            if (parsed) {
+                return `${parsed.y}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`;
+            }
+        }
+        // SSF 미노출 환경(Deno npm:xlsx 등)용 순수 JS 엑셀 시리얼 날짜 변환
+        const serial = Math.floor(val);
+        const epochMs = serial >= 60
+            ? Date.UTC(1899, 11, 30) + serial * 86400000
+            : (serial >= 1 ? Date.UTC(1899, 11, 31) + serial * 86400000 : NaN);
+        if (Number.isFinite(epochMs)) {
+            const dt = new Date(epochMs);
+            return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
         }
     }
     const s = String(val).trim();
@@ -26,8 +40,12 @@ export function normalizeDateStr(val, xlsxLib = null) {
 
 export function normalizeTimeStr(val) {
     if (val == null || val === "") return "00:00";
-    if (typeof val === "number") {
-        const totalMin = Math.round(val * 24 * 60) % (24 * 60);
+    if (val instanceof Date && !Number.isNaN(val.getTime())) {
+        return `${String(val.getHours()).padStart(2, "0")}:${String(val.getMinutes()).padStart(2, "0")}`;
+    }
+    if (typeof val === "number" && Number.isFinite(val)) {
+        const frac = ((val % 1) + 1) % 1;
+        const totalMin = Math.round(frac * 24 * 60) % (24 * 60);
         return `${String(Math.floor(totalMin / 60)).padStart(2, "0")}:${String(totalMin % 60).padStart(2, "0")}`;
     }
     const s = String(val).trim();
