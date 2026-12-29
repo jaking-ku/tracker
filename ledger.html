@@ -628,7 +628,7 @@
                 </button>
                 <button type="button" id="sideSettingsBtn" class="w-full py-2 px-3 rounded-xl text-[13px] t-subtle hover:t-ink flex items-center justify-center gap-1.5 transition">
                     <span class="material-symbols-outlined text-[17px]">settings</span>
-                    설정 · 로그아웃
+                    <span id="sideSettingsLabel">설정 · 로그아웃</span>
                 </button>
                 <a href="index.html" class="w-full py-1.5 px-3 rounded-xl text-[12.5px] t-subtle hover:t-ink flex items-center justify-center gap-1.5 transition">
                     <span class="material-symbols-outlined text-[15px]">open_in_new</span>
@@ -673,7 +673,7 @@
                         <div class="flex-1 min-w-0 flex justify-center">
                             <label class="sr-only" for="monthSelect">조회 월 선택</label>
                             <select id="monthSelect"
-                                    class="appearance-none bg-transparent border-0 text-center text-[17px] sm:text-[18px] font-bold t-ink tabular-nums cursor-pointer focus:ring-0 py-1 px-3 max-w-full" style="background-image:none !important; background-color:transparent !important; border:0 !important;"></select>
+                                    class="appearance-none bg-transparent border-0 text-center text-[16px] sm:text-[18px] font-bold t-ink tabular-nums whitespace-nowrap cursor-pointer focus:ring-0 py-1 px-2 sm:px-3 max-w-full" style="background-image:none !important; background-color:transparent !important; border:0 !important;"></select>
                         </div>
                         <button type="button" id="nextMonthBtn" aria-label="다음 달"
                                 class="w-10 h-10 rounded-full flex items-center justify-center t-ink app-row-hover transition shrink-0">
@@ -774,7 +774,7 @@
                         </label>
                         <label class="inline-flex items-center gap-2 min-h-[40px] cursor-pointer select-none">
                             <input type="checkbox" id="toggleIncludeCoupang" checked class="app-check w-[18px] h-[18px]">
-                            <span>쿠팡 계좌이체 소비 복구</span>
+                            <span id="coupangToggleLabel">쿠팡 계좌이체 소비 복구</span>
                         </label>
                     </div>
 
@@ -1193,7 +1193,7 @@
                                 클라우드 다시 불러오기
                             </button>
                         </div>
-                        <p class="text-[12.5px] t-subtle">모든 수정 사항은 전용 클라우드 DB에 실시간 저장되며 허용된 계정(본인 · 뮤즈)만 접근할 수 있습니다.</p>
+                        <p id="uploadCloudNote" class="text-[12.5px] t-subtle">모든 수정 사항은 전용 클라우드 DB에 실시간 저장되며 허용된 계정(본인 · 뮤즈)만 접근할 수 있습니다.</p>
                     </div>
                 </section>
             </main>
@@ -2444,6 +2444,12 @@
                 if (roleBadge) roleBadge.textContent = "데모 체험";
                 const setRole = document.getElementById("settingsRoleLabel");
                 if (setRole) setRole.textContent = "데모 체험";
+                const sideSetLbl = document.getElementById("sideSettingsLabel");
+                if (sideSetLbl) sideSetLbl.textContent = "설정";
+                const cpLbl = document.getElementById("coupangToggleLabel");
+                if (cpLbl) cpLbl.textContent = "간편결제 계좌이체 소비 복구";
+                const upNoteTxt = document.getElementById("uploadCloudNote");
+                if (upNoteTxt) upNoteTxt.textContent = "데모 모드에서는 브라우저 메모리에만 임시 반영되며 실제 계정과 데이터베이스에 저장되지 않습니다.";
                 ["cloudRefreshBtn", "openPwdModalBtn", "logoutBtn", "resetToSeedBtn"].forEach((id) => {
                     const el = document.getElementById(id);
                     if (el) el.hidden = true;
