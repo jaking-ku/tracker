@@ -5,3 +5,5 @@ Disallow: /tracker/demo-data.js
 Disallow: /demo-data.js
 Disallow: /tracker/ledger.html
 Disallow: /ledger.html
+Disallow: /tracker/ledger-core.js
+Disallow: /ledger-core.js

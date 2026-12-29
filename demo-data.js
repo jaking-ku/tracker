@@ -162,4 +162,35 @@
             newStatus: null
         };
     };
+
+    // 데모 모드 메일 자동 수신 큐 가짜 데이터 (PIN 값 미포함)
+    window.buildDemoInboundUploads = function buildDemoInboundUploads() {
+        return [
+            {
+                id: "demo_inb_pending_1",
+                file_hash: "demo_hash_202612_001",
+                file_name: "예시님_2026-12-01~2026-12-28.zip",
+                inner_file_names: ["2026-12-01~2026-12-28.xlsx"],
+                status: "pending",
+                message: "메일로 받은 파일을 확인했어요. 요약을 확인하고 반영해 주세요.",
+                new_count: 4,
+                dup_count: 1,
+                loose_dup_count: 0,
+                unclass_count: 1,
+                review_count: 2,
+                rule_matched_count: 1,
+                months_found: ["2026-12"],
+                payload: {
+                    newRows: [
+                        makeTx("2026-12-28", "10:15", "지출", "식비", "한식", "예시 김밥집", -8500, "예시 체크카드", "메일 자동 수신 예시"),
+                        makeTx("2026-12-28", "13:20", "지출", "카페/간식", "커피/음료", "예시 카페", -4600, "예시 신용카드", "규칙 적용 예시"),
+                        makeTx("2026-12-28", "17:40", "지출", "미분류", "미분류", "예시 문구점", -14200, "예시 체크카드", "미분류 예시"),
+                        makeTx("2026-12-28", "19:30", "이체", "이체", "미분류", "예시 스터디 회비", -20000, "예시 주거래 입출금통장", "확인 필요 예시")
+                    ],
+                    newStatus: null
+                },
+                created_at: "2026-12-28T11:30:00Z"
+            }
+        ];
+    };
 })();

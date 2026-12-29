@@ -730,6 +730,8 @@
                         </div>
                     </div>
 
+                    <!-- 메일 자동 수신 대기/오류 1줄 진입 -->
+                    <div id="homeInboundEntry" hidden></div>
                     <!-- 기능 1: 확인 필요 모아보기 진입 -->
                     <div id="homeReviewEntry"></div>
                     <!-- 기능 2: 다가오는 결제와 만기 일정 1줄 진입 -->
@@ -1152,6 +1154,24 @@
 
                 <!-- 탭 5 (설정 진입): 업로드 · 백업 -->
                 <section role="tabpanel" id="panelUpload" aria-labelledby="tabBtnUpload" hidden class="space-y-5">
+                    <!-- 메일 자동 수신(뱅크샐러드 ZIP) 대기 · 점검 카드 -->
+                    <div id="inboundUploadsPanel" class="app-card p-5 sm:p-6 space-y-3.5">
+                        <div class="flex flex-wrap items-start justify-between gap-2">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2">
+                                    <h2 class="text-[17px] font-bold t-ink">메일 자동 수신 내역</h2>
+                                    <span id="inboundPendingBadge" hidden class="badge-neg px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums">0건</span>
+                                </div>
+                                <p class="text-[12.5px] t-subtle mt-1">뱅크샐러드 ZIP 메일이 오면 서버에서 안전하게 풀어 이곳에 요약을 남깁니다. 압축 해제 PIN은 서버 비밀값 저장소에만 보관되며 앱 화면에 입력하거나 표시하지 않습니다.</p>
+                            </div>
+                        </div>
+                        <div id="demoInboundTools" hidden class="flex flex-wrap gap-2">
+                            <button type="button" id="demoAddDuplicateInboundBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-medium">중복 수신 체험</button>
+                            <button type="button" id="demoAddPinErrInboundBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-medium">PIN 오류 체험</button>
+                        </div>
+                        <div id="inboundUploadsList" class="space-y-2.5"></div>
+                    </div>
+
                     <div class="app-card p-5 sm:p-7 space-y-4">
                         <div>
                             <h2 class="text-[17px] font-bold t-ink">월별 뱅크샐러드 파일 업로드</h2>
@@ -1604,9 +1624,26 @@
         </form>
     </dialog>
 
-    <script>
+    <script type="module">
+        import * as Core from "./ledger-core.js";
         (function () {
             "use strict";
+            const {
+                isSafeKey,
+                fmtDateDot,
+                normalizeDateStr,
+                normalizeTimeStr,
+                parseAmount,
+                assignTxIds,
+                isWeddingTx,
+                classifyAll,
+                summarizeMonth,
+                normalizeMerchantKey,
+                getReviewReason,
+                parseCsvText,
+                rowsToTransactions,
+                parseBankSaladStatusSheet
+            } = Core;
 
             const IS_DEMO = (function () {
                 try { return new URLSearchParams(window.location.search).get("demo") === "1"; } catch (e) { return false; }
@@ -1699,7 +1736,9 @@
                 selectedMonth: "2026-12",
                 excludeEvents: false,
                 includeCoupang: true,
-                visibleLimit: PAGE_STEP
+                visibleLimit: PAGE_STEP,
+                inboundUploads: [],
+                dismissedInboundIds: new Set()
             };
 
             let pendingUpload = null;
@@ -1833,400 +1872,7 @@
                 return String(ym || "").replace(/-/g, ".");
             }
 
-            function fmtDateDot(d) {
-                return String(d || "").replace(/-/g, ".");
-            }
-
-            function normalizeDateStr(val) {
-                if (val == null || val === "") return "";
-                if (typeof val === "number" && window.XLSX && XLSX.SSF) {
-                    const parsed = XLSX.SSF.parse_date_code(val);
-                    if (parsed) {
-                        return `${parsed.y}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}`;
-                    }
-                }
-                const s = String(val).trim();
-                const m = s.match(/(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
-                if (m) return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
-                return s.slice(0, 10);
-            }
-
-            function normalizeTimeStr(val) {
-                if (val == null || val === "") return "00:00";
-                if (typeof val === "number") {
-                    const totalMin = Math.round(val * 24 * 60) % (24 * 60);
-                    return `${String(Math.floor(totalMin / 60)).padStart(2, "0")}:${String(totalMin % 60).padStart(2, "0")}`;
-                }
-                const s = String(val).trim();
-                const m = s.match(/(\d{1,2}):(\d{2})/);
-                return m ? `${m[1].padStart(2, "0")}:${m[2]}` : s.slice(0, 5);
-            }
-
-            function parseAmount(val) {
-                if (typeof val === "number" && Number.isFinite(val)) return Math.round(val);
-                const s = String(val ?? "").replace(/[,\s원₩]/g, "").replace(/−/g, "-");
-                const num = Number(s);
-                return Number.isFinite(num) ? Math.round(num) : 0;
-            }
-
-            function assignTxIds(rows) {
-                const counter = new Map();
-                return rows.map((r) => {
-                    const date = normalizeDateStr(r.날짜);
-                    const time = normalizeTimeStr(r.시간);
-                    const type = String(r.타입 ?? "").trim();
-                    const amount = parseAmount(r.금액);
-                    const desc = String(r.내용 ?? "").trim();
-                    const pay = String(r.결제수단 ?? "").trim();
-                    const base = `${date}|${time}|${type}|${amount}|${desc}|${pay}`;
-                    const occ = (counter.get(base) || 0) + 1;
-                    counter.set(base, occ);
-                    return {
-                        거래ID: r.거래ID || `${base}|${occ}`,
-                        날짜: date,
-                        시간: time,
-                        타입: type,
-                        대분류: String(r.대분류 ?? "미분류").trim() || "미분류",
-                        소분류: String(r.소분류 ?? "미분류").trim() || "미분류",
-                        내용: desc,
-                        금액: amount,
-                        화폐: String(r.화폐 ?? "KRW").trim() || "KRW",
-                        결제수단: pay,
-                        메모: String(r.메모 ?? "").trim(),
-                        태그: Array.isArray(r.태그) ? r.태그.filter((t) => typeof t === "string" && t.trim()).map((t) => t.trim()) : [],
-                        확인완료: r.확인완료 === true,
-                        수동분류: r.수동분류 === true,
-                        규칙분류: r.규칙분류 === true
-                    };
-                });
-            }
-
-            const WEDDING_KEYWORDS = [
-                "베나 아모리스", "베나 아", "베나아", "아모리스", "최영태", "아틀레", "ATLE",
-                "이서연", "벨로뜨", "빌라드70", "후안스냅", "섶길", "정주희",
-                "카나혼인", "재단법인대전교", "오드리앤코", "더퀸한복", "블랑쉬",
-                "오브제웨딩", "평창 라마다", "마운자로", "모산골약국",
-                "아산소리 이비인후과", "센트럴이비인후과의원", "김민정", "이선자"
-            ];
-
-            function isWeddingTx(date, desc, amt) {
-                if (WEDDING_KEYWORDS.some((kw) => desc.includes(kw))) return true;
-                if (date === "2026-12-14" && desc === "송금 내역" && amt === -400000) return true;
-                if (date === "2026-12-14" && desc === "키오스크_다우데이타(1)" && amt === -135000) return true;
-                return false;
-            }
-
-            // 7대 정제 엔진 (Python scripts/03_analyze_banksalad.py와 100% 동일 사양)
-            function classifyAll(rawRows, overrides, includeCoupang) {
-                const n = rawRows.length;
-                const autoStatus = new Array(n).fill("미분류");
-                const autoReason = new Array(n).fill("");
-                const effCategory = rawRows.map((r) => r.대분류);
-                const isEvent = new Array(n).fill(false);
-
-                // 1a. 가승인 취소 쌍 상계 (동일 타입 지출 +A / -A)
-                const posMap = new Map();
-                const negMap = new Map();
-                for (let i = 0; i < n; i++) {
-                    const r = rawRows[i];
-                    if (r.타입 === "지출" && r.금액 !== 0) {
-                        const key = `${r.날짜}|${r.내용}|${r.결제수단}|${Math.abs(r.금액)}`;
-                        const target = r.금액 > 0 ? posMap : negMap;
-                        if (!target.has(key)) target.set(key, []);
-                        target.get(key).push(i);
-                    }
-                }
-                for (const [key, pIdxs] of posMap.entries()) {
-                    const nIdxs = negMap.get(key) || [];
-                    const cnt = Math.min(pIdxs.length, nIdxs.length);
-                    for (let k = 0; k < cnt; k++) {
-                        autoStatus[pIdxs[k]] = "가승인취소상계";
-                        autoReason[pIdxs[k]] = "동일 일자·내용·수단 +/− 가승인 취소 상계";
-                        autoStatus[nIdxs[k]] = "가승인취소상계";
-                        autoReason[nIdxs[k]] = "동일 일자·내용·수단 +/− 가승인 취소 상계";
-                    }
-                }
-
-                // 1b. 이종 타입 선승인 취소 쌍 상계 (예: 카카오_택시_선승인 지출 <-> 수입)
-                const crossPos = new Map();
-                const crossNeg = new Map();
-                for (let i = 0; i < n; i++) {
-                    if (autoStatus[i] !== "미분류") continue;
-                    const r = rawRows[i];
-                    if ((r.타입 === "지출" || r.타입 === "수입") && r.금액 !== 0 && r.내용.includes("선승인")) {
-                        const key = `${r.날짜}|${r.내용}|${r.결제수단}|${Math.abs(r.금액)}`;
-                        const target = r.금액 > 0 ? crossPos : crossNeg;
-                        if (!target.has(key)) target.set(key, []);
-                        target.get(key).push(i);
-                    }
-                }
-                for (const [key, pIdxs] of crossPos.entries()) {
-                    const nIdxs = crossNeg.get(key) || [];
-                    const cnt = Math.min(pIdxs.length, nIdxs.length);
-                    for (let k = 0; k < cnt; k++) {
-                        autoStatus[pIdxs[k]] = "가승인취소상계";
-                        autoReason[pIdxs[k]] = "선승인 지출 및 환불 수입 1:1 상계";
-                        autoStatus[nIdxs[k]] = "가승인취소상계";
-                        autoReason[nIdxs[k]] = "선승인 지출 및 환불 수입 1:1 상계";
-                    }
-                }
-
-                // 1c. 체크카드 ↔ 간편결제 동시 기록 중복 제거
-                const npPick = new Map();
-                const npPay = new Map();
-                const nicePick = [], niceNp = [], anthCard = [], anthBank = [];
-                for (let i = 0; i < n; i++) {
-                    if (autoStatus[i] !== "미분류") continue;
-                    const r = rawRows[i];
-                    const compact = r.내용.replace(/\s+/g, "");
-                    if (r.타입 === "지출" && r.금액 < 0 && compact.includes("네이버플러스멤버십")) {
-                        const key = `${r.날짜}|${Math.abs(r.금액)}`;
-                        if (r.결제수단 === "Pick I 체크") {
-                            if (!npPick.has(key)) npPick.set(key, []);
-                            npPick.get(key).push(i);
-                        } else if (r.결제수단 === "네이버페이 간편결제") {
-                            if (!npPay.has(key)) npPay.set(key, []);
-                            npPay.get(key).push(i);
-                        }
-                    }
-                    if (r.날짜 === "2026-08-18" && r.금액 === -6801) {
-                        if (r.결제수단 === "Pick I 체크" && r.내용.includes("NICE")) nicePick.push(i);
-                        else if (r.결제수단 === "네이버페이 간편결제" && r.내용.includes("나이스")) niceNp.push(i);
-                    }
-                    if (r.날짜 === "2026-07-02" && r.내용.toUpperCase().includes("ANTHROPIC") && r.금액 < 0) {
-                        if (r.결제수단.includes("체크")) anthCard.push(i);
-                        else if (r.결제수단.includes("NH주거래")) anthBank.push(i);
-                    }
-                }
-                for (const [key, payIdxs] of npPay.entries()) {
-                    const pickIdxs = npPick.get(key) || [];
-                    const cnt = Math.min(payIdxs.length, pickIdxs.length);
-                    for (let k = 0; k < cnt; k++) {
-                        autoStatus[payIdxs[k]] = "내부이동제외";
-                        autoReason[payIdxs[k]] = "Pick I 체크와 네이버페이 간편결제 동시 기록 중복 제외";
-                    }
-                }
-                for (let k = 0; k < Math.min(nicePick.length, niceNp.length); k++) {
-                    autoStatus[niceNp[k]] = "내부이동제외";
-                    autoReason[niceNp[k]] = "결제대행사(NICE) 체크 및 간편결제 동시 기록 중복 제외";
-                }
-                for (let k = 0; k < Math.min(anthCard.length, anthBank.length); k++) {
-                    autoStatus[anthBank[k]] = "내부이동제외";
-                    autoReason[anthBank[k]] = "ANTHROPIC 체크승인 및 계좌출금 동시 기록 중복 제외";
-                }
-
-                // 2~7 규칙
-                for (let i = 0; i < n; i++) {
-                    if (autoStatus[i] !== "미분류") continue;
-                    const r = rawRows[i];
-                    const amt = r.금액;
-                    if (amt === 0) {
-                        autoStatus[i] = "오류보정제외";
-                        autoReason[i] = "금액 0원 의미 없는 거래";
-                        continue;
-                    }
-                    if (r.타입 === "수입" && amt < 0) {
-                        autoStatus[i] = "오류보정제외";
-                        autoReason[i] = "뱅샐 음수 수입 표기 오류(취소 환불)";
-                        continue;
-                    }
-                    if (r.타입 === "이체") {
-                        if (r.결제수단.includes("청약") && amt > 0) {
-                            autoStatus[i] = "저축투자";
-                            effCategory[i] = "저축/청약";
-                            autoReason[i] = "청약통장 저축 납입";
-                        } else if (r.대분류 === "내계좌이체" || r.대분류 === "카드대금") {
-                            autoStatus[i] = "내부이동제외";
-                            autoReason[i] = r.내용.includes("KB카드")
-                                ? "회사 법인카드(KB) 실비 정산 출금(개인 소비 무관)"
-                                : `이중계산 방지(${r.대분류})`;
-                        } else if (r.대분류 === "이체" && r.내용.includes("쿠팡")) {
-                            if (includeCoupang) {
-                                autoStatus[i] = "복구소비";
-                                effCategory[i] = "온라인쇼핑";
-                                autoReason[i] = amt < 0
-                                    ? "이체로 누락된 쿠팡 계좌이체 소비 복구"
-                                    : "쿠팡 계좌이체 환불 순액 상계";
-                            } else {
-                                autoStatus[i] = amt > 0 ? "정산기타입금" : "기타이체확인";
-                                autoReason[i] = "토글에 의해 쿠팡 계좌이체 소비 제외 중";
-                            }
-                        } else if (amt > 0) {
-                            autoStatus[i] = "정산기타입금";
-                            autoReason[i] = "더치페이 등 타인 이체 입금(수입 과대 방지)";
-                        } else {
-                            autoStatus[i] = "기타이체확인";
-                            autoReason[i] = "카카오페이 등 용도 미확인 출금 이체";
-                        }
-                        continue;
-                    }
-                    if (r.타입 === "수입") {
-                        if (r.내용.includes("굴비적금") || r.내용 === "저금" || r.내용 === "구자원") {
-                            autoStatus[i] = "내부이동제외";
-                            autoReason[i] = "적금 · 본인계좌 내부 이동(수입 과대 방지)";
-                        } else {
-                            autoStatus[i] = "실질수입";
-                            autoReason[i] = "급여 또는 외부 수입";
-                        }
-                        continue;
-                    }
-                    if (r.타입 === "지출") {
-                        if (r.내용 === "구자원" || (r.대분류 === "금융" && r.내용.includes("구자원"))) {
-                            autoStatus[i] = "내부이동제외";
-                            autoReason[i] = "본인 계좌 이체 오분류 제외";
-                        } else if (r.대분류 === "교통" && r.소분류 === "택시" && r.결제수단 === "카카오페이 간편결제") {
-                            autoStatus[i] = "내부이동제외";
-                            autoReason[i] = "회사 법인카드(KB) 실비 정산 택시 제외";
-                        } else if (
-                            (r.소분류 === "증권/투자" && r.내용 !== "311254352287") ||
-                            r.내용.includes("굴비적금") ||
-                            r.내용.includes("핀트머니") ||
-                            r.내용.includes("핀트투자")
-                        ) {
-                            autoStatus[i] = "저축투자";
-                            effCategory[i] = "저축/투자";
-                            autoReason[i] = "적금 · 투자 계좌 자산 축적";
-                        } else if (r.대분류 === "금융" && r.소분류 === "카드") {
-                            autoStatus[i] = "내부이동제외";
-                            autoReason[i] = "카드대금 출금 이중계산 제외";
-                        } else if (r.소분류 === "결제/충전" && r.내용.includes("충전")) {
-                            autoStatus[i] = "내부이동제외";
-                            autoReason[i] = "간편결제 머니 충전 이중계산 제외";
-                        } else {
-                            autoStatus[i] = "순수소비";
-                            autoReason[i] = "실제 소비 지출";
-                            if (r.내용 === "311254352287") {
-                                effCategory[i] = "금융";
-                                autoReason[i] = "신한 MY CAR 대출 원리금 상환 (사용자 확정)";
-                            } else if (r.내용 === "김주희") {
-                                effCategory[i] = "가족/용돈";
-                                autoReason[i] = "엄마 정기 용돈 (사용자 확정)";
-                            } else if (r.내용.startsWith("미래") && amt === -35571) {
-                                effCategory[i] = "금융";
-                                autoReason[i] = "미래에셋생명 보험료 자동 분류 교정";
-                            } else if (r.내용 === "박종선") {
-                                effCategory[i] = "뷰티/미용";
-                                autoReason[i] = "박종선 바버샵 정기 이용(사용자 확정)";
-                            }
-                            if (r.대분류 === "결혼" || isWeddingTx(r.날짜, r.내용, amt)) {
-                                effCategory[i] = "결혼";
-                                isEvent[i] = true;
-                                autoReason[i] = "결혼식 시트 연동 자동 분류(결혼)";
-                            } else if (
-                                (r.대분류 === "온라인쇼핑" && r.내용.toUpperCase().includes("META")) ||
-                                (r.대분류 === "의료/건강" && Math.abs(amt) >= 250000) ||
-                                r.내용.includes("한국장학재단") ||
-                                (r.날짜 === "2026-06-18" && r.내용 === "이승희" && amt === -2200000) ||
-                                (r.날짜 === "2026-06-17" && r.내용 === "김주희" && amt === -700000)
-                            ) {
-                                isEvent[i] = true;
-                                autoReason[i] = "비정기 대형 이벤트 소비(상단 토글 분리 가능)";
-                            }
-                        }
-                    }
-                }
-
-                return rawRows.map((r, i) => {
-                    const ov = overrides[r.거래ID];
-                    let st = autoStatus[i];
-                    let evt = isEvent[i];
-                    let reason = autoReason[i];
-                    let effCat = effCategory[i];
-                    if (ov && ov !== "auto") {
-                        if (ov === "결혼") {
-                            st = "순수소비";
-                            evt = true;
-                            effCat = "결혼";
-                        } else if (ov === "비정기이벤트") {
-                            st = "순수소비";
-                            evt = true;
-                        } else if (ov === "순수소비") {
-                            st = "순수소비";
-                            evt = false;
-                        } else if (ov === "저축투자") {
-                            st = "저축투자";
-                            evt = false;
-                            effCat = "저축/투자";
-                        } else {
-                            st = ov;
-                            evt = false;
-                        }
-                        reason = `사용자 수동 보정: ${ov}`;
-                    }
-                    return {
-                        ...r,
-                        월: r.날짜.slice(0, 7),
-                        정제구분: st,
-                        비정기이벤트: evt,
-                        실효대분류: effCat,
-                        정제사유: reason,
-                        수동보정여부: Boolean(ov && ov !== "auto")
-                    };
-                });
-            }
-
-            function summarizeMonth(rows, excludeEvents) {
-                let rawExp = 0, rawInc = 0, salary = 0, realInc = 0;
-                let pureExp = 0, recovExp = 0, eventExp = 0;
-                let savingInv = 0, canceledAbs = 0, internalExp = 0;
-                let transferIn = 0, transferOut = 0, kbOut = 0;
-
-                const catTotals = new Map();
-                const payTotals = new Map();
-
-                for (const r of rows) {
-                    if (r.타입 === "지출") rawExp += -r.금액;
-                    if (r.타입 === "수입") {
-                        rawInc += r.금액;
-                        if (r.대분류 === "급여") salary += r.금액;
-                    }
-                    if (r.정제구분 === "실질수입") {
-                        realInc += r.금액;
-                    } else if (r.정제구분 === "순수소비") {
-                        const val = -r.금액;
-                        if (r.비정기이벤트) {
-                            eventExp += val;
-                            if (!excludeEvents) {
-                                pureExp += val;
-                                catTotals.set(r.실효대분류, (catTotals.get(r.실효대분류) || 0) + val);
-                                payTotals.set(r.결제수단 || "미상", (payTotals.get(r.결제수단 || "미상") || 0) + val);
-                            }
-                        } else {
-                            pureExp += val;
-                            catTotals.set(r.실효대분류, (catTotals.get(r.실효대분류) || 0) + val);
-                            payTotals.set(r.결제수단 || "미상", (payTotals.get(r.결제수단 || "미상") || 0) + val);
-                        }
-                    } else if (r.정제구분 === "복구소비") {
-                        const val = -r.금액;
-                        recovExp += val;
-                        catTotals.set(r.실효대분류, (catTotals.get(r.실효대분류) || 0) + val);
-                        payTotals.set(r.결제수단 || "미상", (payTotals.get(r.결제수단 || "미상") || 0) + val);
-                    } else if (r.정제구분 === "저축투자") {
-                        savingInv += Math.abs(r.금액);
-                    } else if (r.정제구분 === "가승인취소상계" && r.금액 < 0) {
-                        canceledAbs += Math.abs(r.금액);
-                    } else if (r.정제구분 === "내부이동제외" && r.타입 === "지출") {
-                        internalExp += -r.금액;
-                    } else if (r.정제구분 === "정산기타입금") {
-                        transferIn += r.금액;
-                    } else if (r.정제구분 === "기타이체확인") {
-                        transferOut += -r.금액;
-                    }
-                    if (r.내용.includes("KB카드") && r.금액 < 0) kbOut += -r.금액;
-                }
-
-                const totalCons = pureExp + recovExp;
-                const dailyCons = excludeEvents ? totalCons : totalCons - eventExp;
-                const surplus = realInc - totalCons - savingInv;
-                const savingRate = salary > 0 ? (savingInv / salary) * 100 : (realInc > 0 ? (savingInv / realInc) * 100 : 0);
-
-                return {
-                    rawExp, rawInc, salary, realInc, totalCons, dailyCons,
-                    recovExp, eventExp, savingInv, canceledAbs, internalExp,
-                    transferIn, transferOut, kbOut, surplus, savingRate,
-                    catTotals, payTotals
-                };
-            }
+            // 7대 정제 · 요약 · ID 부여 로직은 공용 모듈 ledger-core.js에서 재사용
 
             function setSyncBadge(text, tone = "neutral") {
                 const clsMap = {
@@ -2329,6 +1975,17 @@
                 const months = getMonths();
                 if (!shouldPreserveMonth || (state.selectedMonth !== "all" && !months.includes(state.selectedMonth))) {
                     state.selectedMonth = months.length ? months[months.length - 1] : "all";
+                }
+                // 메일 자동 수신 내역(최근 5건) 별도 로드: 실패해도 본 가계부는 정상 동작
+                try {
+                    const { data: inbRows, error: inbErr } = await sb
+                        .from("inbound_uploads")
+                        .select("id, file_hash, file_name, inner_file_names, status, message, new_count, dup_count, loose_dup_count, unclass_count, review_count, rule_matched_count, months_found, payload, created_at, resolved_at")
+                        .order("created_at", { ascending: false })
+                        .limit(5);
+                    state.inboundUploads = (!inbErr && Array.isArray(inbRows)) ? inbRows : [];
+                } catch (_e) {
+                    state.inboundUploads = [];
                 }
                 setSyncBadge("클라우드 동기화됨", "pos");
                 return true;
@@ -2488,6 +2145,10 @@
                 state.swipeUndoSnapshot = null;
                 state.txSelectedIds.clear();
                 state.txSelectMode = false;
+                state.inboundUploads = typeof window.buildDemoInboundUploads === "function"
+                    ? window.buildDemoInboundUploads()
+                    : [];
+                state.dismissedInboundIds = new Set();
                 pendingUpload = null;
                 clearUndoSnapshots();
                 if (isReset) {
@@ -2540,6 +2201,8 @@
                 }
                 const demoUpBtn = document.getElementById("demoSampleUploadBtn");
                 if (demoUpBtn) demoUpBtn.hidden = false;
+                const demoInbTools = document.getElementById("demoInboundTools");
+                if (demoInbTools) demoInbTools.hidden = false;
                 const roleBadge = document.getElementById("accountRoleBadge");
                 if (roleBadge) roleBadge.textContent = "데모 체험";
                 const setRole = document.getElementById("settingsRoleLabel");
@@ -2988,6 +2651,7 @@
                 renderTxTable(scopeRows);
 
                 renderAssets();
+                renderInboundEntries();
                 renderReviewEntries(allClassified);
                 renderScheduleEntry();
                 renderHomeGoalEntry();
@@ -3154,15 +2818,7 @@
                 document.getElementById("scheduleDialog").showModal();
             }
 
-            // 기능 1: 확인 필요 모아보기
-            function getReviewReason(r) {
-                if (r.확인완료 === true) return null;
-                if (r.정제구분 === "기타이체확인") return "이체인지 소비인지 확인이 필요해요";
-                if (r.정제구분 === "오류보정제외") return "금액이나 구분에 오류가 있어 보여요";
-                if ((r.정제구분 === "순수소비" || r.정제구분 === "복구소비") && r.실효대분류 === "미분류") return "카테고리가 정해지지 않았어요";
-                return null;
-            }
-
+            // 기능 1: 확인 필요 모아보기 (사유 판별은 ledger-core.js 재사용)
             function getReviewItems(allRows) {
                 const out = [];
                 for (const r of allRows) {
@@ -4771,19 +4427,9 @@
                 btn.className = `h-9 px-2.5 rounded-full inline-flex items-center gap-1 text-[12px] font-semibold whitespace-nowrap shrink-0 ${closed ? "badge-neg border app-border-neg" : "btn-secondary"}`;
             }
 
-            // 프로토타입 오염 키 차단용 공용 체크
-            function isSafeKey(k) {
-                return typeof k === "string" && k.length > 0 && k !== "__proto__" && k !== "constructor" && k !== "prototype";
-            }
-
-            // 거래처 분류 규칙 헬퍼 (overrides.__categoryRules에 저장해 기존 동기화·백업 100% 호환)
-            function normalizeMerchantKey(name) {
-                return String(name || "").trim().toLowerCase();
-            }
-
+            // 거래처 분류 규칙 헬퍼 (핵심 로직은 ledger-core.js 재사용)
             function getCategoryRules() {
-                const raw = state.overrides && state.overrides.__categoryRules;
-                return Array.isArray(raw) ? raw.filter((r) => r && r.merchant && r.category) : [];
+                return Core.getCategoryRules(state.overrides);
             }
 
             function findCategoryRule(merchantName) {
@@ -4793,9 +4439,7 @@
             }
 
             function isManualTx(rawTx) {
-                if (!rawTx) return false;
-                const ov = state.overrides && state.overrides[rawTx.거래ID];
-                return rawTx.수동분류 === true || Boolean(ov && ov !== "auto");
+                return Core.isManualTx(rawTx, state.overrides);
             }
 
             function countRuleImpact(merchantName, targetCat, targetTag) {
@@ -4813,32 +4457,11 @@
             }
 
             function applyRuleToRows(rows, rule, respectManual, respectClosed = true) {
-                if (!rule || rule.enabled === false) return 0;
-                const key = normalizeMerchantKey(rule.merchant);
-                let changed = 0;
-                for (const t of rows) {
-                    if (normalizeMerchantKey(t.내용) !== key) continue;
-                    if (respectClosed && isMonthClosed(String(t.날짜 || "").slice(0, 7))) continue;
-                    if (respectManual && isManualTx(t)) continue;
-                    let dirty = false;
-                    if (t.대분류 !== rule.category) { t.대분류 = rule.category; dirty = true; }
-                    if (rule.tag) {
-                        const tags = Array.isArray(t.태그) ? t.태그 : [];
-                        if (!tags.includes(rule.tag)) { t.태그 = [...tags, rule.tag]; dirty = true; }
-                    }
-                    if (!t.확인완료) { t.확인완료 = true; dirty = true; }
-                    t.규칙분류 = true;
-                    if (dirty) changed++;
-                }
-                return changed;
+                return Core.applyRuleToRows(rows, rule, respectManual, respectClosed ? getClosedMonths() : [], state.overrides);
             }
 
             function applyAllRulesToRows(rows, respectManual = true) {
-                let changed = 0;
-                for (const rule of getCategoryRules()) {
-                    if (rule.enabled !== false) changed += applyRuleToRows(rows, rule, respectManual);
-                }
-                return changed;
+                return Core.applyAllRulesToRows(rows, state.overrides, respectManual, getClosedMonths());
             }
 
             function refreshTxRuleBox(merchantName) {
@@ -5519,92 +5142,263 @@
                 });
             }
 
-            // CSV 파서 (RFC 4180 호환 + UTF 8 / EUC KR 자동 폴백)
-            function parseCsvText(text) {
-                const rows = [];
-                let row = [], cell = "", inQuotes = false;
-                const clean = text.replace(/^\uFEFF/, "");
-                for (let i = 0; i < clean.length; i++) {
-                    const ch = clean[i];
-                    const next = clean[i + 1];
-                    if (inQuotes) {
-                        if (ch === '"' && next === '"') { cell += '"'; i++; }
-                        else if (ch === '"') inQuotes = false;
-                        else cell += ch;
-                    } else {
-                        if (ch === '"') inQuotes = true;
-                        else if (ch === ",") { row.push(cell); cell = ""; }
-                        else if (ch === "\n" || ch === "\r") {
-                            if (ch === "\r" && next === "\n") i++;
-                            row.push(cell);
-                            if (row.some((c) => c.trim() !== "")) rows.push(row);
-                            row = []; cell = "";
-                        } else cell += ch;
+            // 수동 업로드 결과 요약 및 되돌리기 공용 표시 (수동 업로드와 메일 자동 수신이 공유)
+            function showUploadAppliedFeedback(summary) {
+                const fb = document.getElementById("uploadFeedback");
+                if (!fb) return;
+                fb.className = "rounded-xl p-4 border app-border app-subtle space-y-3";
+                fb.innerHTML = `
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="text-[14px] font-bold t-pos">반영 완료 · ${esc(summary.fileName)}</p>
+                        <button type="button" id="undoLastUploadBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold">방금 업로드 되돌리기</button>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12.5px]">
+                        <button type="button" data-upload-jump="new" class="app-card p-3 text-left app-row-hover transition">
+                            <span class="t-subtle block">새 거래 보기</span>
+                            <strong class="t-pos text-[15px] tabular-nums">${summary.newRows.length}건 ›</strong>
+                        </button>
+                        <button type="button" data-upload-jump="dup" class="app-card p-3 text-left app-row-hover transition">
+                            <span class="t-subtle block">중복 의심</span>
+                            <strong class="t-ink text-[15px] tabular-nums">${summary.dupSuspectTotal}건</strong>
+                        </button>
+                        <button type="button" data-upload-jump="unclass" class="app-card p-3 text-left app-row-hover transition">
+                            <span class="t-subtle block">미분류 보기</span>
+                            <strong class="t-ink text-[15px] tabular-nums">${summary.unclassCount}건 ›</strong>
+                        </button>
+                        <button type="button" data-upload-jump="review" class="app-card p-3 text-left app-row-hover transition">
+                            <span class="t-subtle block">확인 필요 열기</span>
+                            <strong class="${summary.reviewCount > 0 ? "t-neg" : "t-ink"} text-[15px] tabular-nums">${summary.reviewCount}건 ›</strong>
+                        </button>
+                    </div>
+                `;
+                fb.classList.remove("hidden");
+
+                fb.querySelector("#undoLastUploadBtn").addEventListener("click", () => {
+                    if (!lastUploadSnapshot) return;
+                    state.transactions = lastUploadSnapshot.prevTransactions;
+                    state.status = lastUploadSnapshot.prevStatus;
+                    state.updatedAt = lastUploadSnapshot.prevUpdatedAt;
+                    state.overrides.__netWorthHistory = lastUploadSnapshot.prevNetWorthHistory || {};
+                    lastUploadSnapshot = null;
+                    renderAll();
+                    saveState();
+                    fb.className = "rounded-xl p-4 text-[13.5px] badge-neutral font-medium";
+                    fb.textContent = "방금 올린 업로드를 되돌려 이전 상태로 복구했어요.";
+                });
+
+                fb.querySelectorAll("[data-upload-jump]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const mode = btn.getAttribute("data-upload-jump");
+                        if (mode === "review") {
+                            openReviewModal();
+                            return;
+                        }
+                        if (mode === "dup") {
+                            alert(`동일 거래 ${summary.dupCount}건은 자동 제외했고, 날짜 · 금액 · 내용이 같은 중복 의심 ${summary.looseDupCount}건은 거래 내역에서 확인해 주세요.`);
+                            return;
+                        }
+                        state.selectedMonth = "all";
+                        document.getElementById("txSearchInput").value = "";
+                        document.getElementById("txStatusFilter").value = "all";
+                        document.getElementById("txPaymentFilter").value = "all";
+                        if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
+                        document.getElementById("txCategoryFilter").value = mode === "unclass" ? "미분류" : "all";
+                        state.txViewMode = "flat";
+                        state.visibleLimit = PAGE_STEP;
+                        switchTab("tabBtnTransactions");
+                        renderAll();
+                    });
+                });
+            }
+
+            async function updateInboundStatus(id, nextStatus) {
+                const nowIso = new Date().toISOString();
+                if (!IS_DEMO && sb && currentUser) {
+                    const { error } = await sb
+                        .from("inbound_uploads")
+                        .update({ status: nextStatus, payload: null, resolved_at: nowIso, resolved_by: currentUser.id })
+                        .eq("id", id);
+                    if (error) {
+                        alert(`상태 저장에 실패했어요: ${error.message || error}`);
+                        return false;
                     }
                 }
-                row.push(cell);
-                if (row.some((c) => c.trim() !== "")) rows.push(row);
-                return rows;
+                state.inboundUploads = (state.inboundUploads || []).map((row) =>
+                    row.id === id ? { ...row, status: nextStatus, payload: null, resolved_at: nowIso } : row
+                );
+                return true;
             }
 
-            function rowsToTransactions(matrix) {
-                if (!matrix.length) return [];
-                const headers = matrix[0].map((h) => String(h ?? "").trim());
-                const colIdx = (name) => headers.findIndex((h) => h === name || h.includes(name));
-                const idx = {
-                    날짜: colIdx("날짜"),
-                    시간: colIdx("시간"),
-                    타입: colIdx("타입"),
-                    대분류: colIdx("대분류"),
-                    소분류: colIdx("소분류"),
-                    내용: colIdx("내용"),
-                    금액: colIdx("금액"),
-                    화폐: colIdx("화폐"),
-                    결제수단: colIdx("결제수단"),
-                    메모: colIdx("메모")
+            async function approveInboundUpload(id) {
+                const row = (state.inboundUploads || []).find((x) => x.id === id && x.status === "pending");
+                if (!row || !row.payload) return;
+                const newRowsRaw = Array.isArray(row.payload.newRows) ? row.payload.newRows : [];
+                const newRows = assignTxIds(newRowsRaw);
+                const summary = {
+                    fileName: row.file_name,
+                    newRows,
+                    dupCount: Number(row.dup_count) || 0,
+                    looseDupCount: Number(row.loose_dup_count) || 0,
+                    dupSuspectTotal: (Number(row.dup_count) || 0) + (Number(row.loose_dup_count) || 0),
+                    unclassCount: Number(row.unclass_count) || 0,
+                    reviewCount: Number(row.review_count) || 0,
+                    newStatus: row.payload.newStatus || null
                 };
-                if (idx.날짜 < 0 || idx.금액 < 0 || idx.내용 < 0) {
-                    throw new Error("뱅크샐러드 '가계부 내역' 컬럼(날짜, 금액, 내용 등)을 찾을 수 없습니다.");
+                lastUploadSnapshot = {
+                    prevTransactions: state.transactions.slice(),
+                    prevStatus: state.status,
+                    prevUpdatedAt: state.updatedAt,
+                    prevNetWorthHistory: JSON.parse(JSON.stringify(getNetWorthHistory())),
+                    summary
+                };
+                applyAllRulesToRows(summary.newRows, true);
+                state.transactions = [...state.transactions, ...summary.newRows];
+                if (summary.newStatus && Array.isArray(summary.newStatus.assets) && summary.newStatus.assets.length > 0) {
+                    state.status = summary.newStatus;
                 }
-                const out = [];
-                for (let i = 1; i < matrix.length; i++) {
-                    const r = matrix[i];
-                    const d = normalizeDateStr(r[idx.날짜]);
-                    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
-                    out.push({
-                        날짜: d,
-                        시간: idx.시간 >= 0 ? normalizeTimeStr(r[idx.시간]) : "00:00",
-                        타입: idx.타입 >= 0 ? String(r[idx.타입] ?? "").trim() : "지출",
-                        대분류: idx.대분류 >= 0 ? String(r[idx.대분류] ?? "미분류").trim() : "미분류",
-                        소분류: idx.소분류 >= 0 ? String(r[idx.소분류] ?? "미분류").trim() : "미분류",
-                        내용: String(r[idx.내용] ?? "").trim(),
-                        금액: parseAmount(r[idx.금액]),
-                        화폐: idx.화폐 >= 0 ? String(r[idx.화폐] ?? "KRW").trim() : "KRW",
-                        결제수단: idx.결제수단 >= 0 ? String(r[idx.결제수단] ?? "").trim() : "",
-                        메모: idx.메모 >= 0 ? String(r[idx.메모] ?? "").trim() : ""
-                    });
+                const now = new Date();
+                state.updatedAt = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`;
+                const ok = await updateInboundStatus(id, "approved");
+                if (!ok) {
+                    state.transactions = lastUploadSnapshot.prevTransactions;
+                    state.status = lastUploadSnapshot.prevStatus;
+                    state.updatedAt = lastUploadSnapshot.prevUpdatedAt;
+                    lastUploadSnapshot = null;
+                    return;
                 }
-                return assignTxIds(out);
+                renderAll();
+                saveState();
+                showUploadAppliedFeedback(summary);
             }
 
+            async function skipInboundUpload(id) {
+                const ok = await updateInboundStatus(id, "skipped");
+                if (!ok) return;
+                renderInboundEntries();
+            }
+
+            function renderInboundEntries() {
+                const allRows = Array.isArray(state.inboundUploads) ? state.inboundUploads : [];
+                const visible = allRows.filter((r) => !state.dismissedInboundIds.has(r.id));
+                const pendingRows = visible.filter((r) => r.status === "pending");
+                const failedRows = visible.filter((r) => r.status === "failed");
+
+                // 홈 화면 1줄 배너 (대기 또는 오류 건이 있을 때만 표시)
+                const homeEl = document.getElementById("homeInboundEntry");
+                if (homeEl) {
+                    if (!pendingRows.length && !failedRows.length) {
+                        homeEl.hidden = true;
+                        homeEl.innerHTML = "";
+                    } else {
+                        homeEl.hidden = false;
+                        const isPending = pendingRows.length > 0;
+                        const badgeCls = isPending ? "badge-pos" : "badge-neg";
+                        const badgeTxt = isPending ? `대기 ${pendingRows.length}건` : `오류 ${failedRows.length}건`;
+                        const bodyTxt = isPending
+                            ? `메일로 도착한 파일이 있어요 · ${esc(pendingRows[0].file_name)}`
+                            : "메일 자동 수신 파일 확인이 필요해요";
+                        homeEl.innerHTML = `<button type="button" id="homeOpenInboundBtn" class="w-full app-card px-4 py-3 flex items-center justify-between gap-2 text-left app-row-hover transition">
+                            <span class="flex items-center gap-2 min-w-0">
+                                <span class="${badgeCls} px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0">${badgeTxt}</span>
+                                <span class="text-[13.5px] font-semibold t-ink truncate">${bodyTxt}</span>
+                            </span>
+                            <span class="text-[12.5px] font-medium t-subtle shrink-0 whitespace-nowrap">확인하기 ›</span>
+                        </button>`;
+                        const openBtn = homeEl.querySelector("#homeOpenInboundBtn");
+                        if (openBtn) openBtn.addEventListener("click", () => switchTab("tabBtnUpload"));
+                    }
+                }
+
+                // 업로드 탭 목록 카드
+                const pBadge = document.getElementById("inboundPendingBadge");
+                if (pBadge) {
+                    pBadge.hidden = pendingRows.length === 0;
+                    pBadge.textContent = `대기 ${pendingRows.length}건`;
+                }
+                const listEl = document.getElementById("inboundUploadsList");
+                if (!listEl) return;
+                if (!visible.length) {
+                    listEl.innerHTML = `<p class="text-[13px] t-subtle py-2">최근 메일로 도착한 파일이 없어요.</p>`;
+                    return;
+                }
+                listEl.innerHTML = visible.map((r) => {
+                    const dt = formatIsoToDot(r.created_at);
+                    const dupTotal = (Number(r.dup_count) || 0) + (Number(r.loose_dup_count) || 0);
+                    if (r.status === "pending") {
+                        return `
+                            <div class="app-subtle border app-border p-4 space-y-3" data-inb-id="${esc(r.id)}">
+                                <div class="flex flex-wrap items-start justify-between gap-2">
+                                    <div class="min-w-0 flex-1">
+                                        <p class="text-[14px] font-semibold t-ink break-words">${esc(r.file_name)}</p>
+                                        <p class="text-[12px] t-subtle mt-0.5 tabular-nums">${esc(dt)} 수신 · 승인 대기 중</p>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <button type="button" data-inb-approve="${esc(r.id)}" class="btn-primary px-3.5 py-1.5 min-h-[34px] text-[12.5px] font-semibold">반영하기</button>
+                                        <button type="button" data-inb-skip="${esc(r.id)}" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12.5px] font-medium">건너뛰기</button>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12.5px]">
+                                    <div class="app-card p-2.5 border app-border-pos"><span class="t-pos block text-[11px]">새 거래</span><strong class="t-pos tabular-nums text-[14px]">${Number(r.new_count) || 0}건</strong></div>
+                                    <div class="app-card p-2.5 border app-border"><span class="t-subtle block text-[11px]">중복 의심</span><strong class="t-ink tabular-nums text-[14px]">${dupTotal}건</strong></div>
+                                    <div class="app-card p-2.5 border app-border"><span class="t-subtle block text-[11px]">미분류</span><strong class="t-ink tabular-nums text-[14px]">${Number(r.unclass_count) || 0}건</strong></div>
+                                    <div class="app-card p-2.5 border ${(Number(r.review_count) || 0) > 0 ? "app-border-neg" : "app-border"}"><span class="${(Number(r.review_count) || 0) > 0 ? "t-neg" : "t-subtle"} block text-[11px]">확인 필요</span><strong class="${(Number(r.review_count) || 0) > 0 ? "t-neg" : "t-ink"} tabular-nums text-[14px]">${Number(r.review_count) || 0}건</strong></div>
+                                </div>
+                            </div>`;
+                    }
+                    const statusBadge = r.status === "failed"
+                        ? `<span class="badge-neg px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">실패</span>`
+                        : (r.status === "duplicate"
+                            ? `<span class="badge-warn px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">중복</span>`
+                            : (r.status === "approved"
+                                ? `<span class="badge-pos px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">반영됨</span>`
+                                : `<span class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-medium shrink-0">건너뜀</span>`));
+                    const canDismiss = r.status === "duplicate" || r.status === "failed";
+                    return `
+                        <div class="app-subtle border app-border px-4 py-3 flex items-start justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-1.5">
+                                    ${statusBadge}
+                                    <p class="text-[13.5px] font-semibold t-ink break-words">${esc(r.file_name)}</p>
+                                </div>
+                                <p class="text-[12px] t-subtle mt-1 leading-relaxed">${esc(r.message || "")}${dt ? ` · ${esc(dt)}` : ""}</p>
+                            </div>
+                            ${canDismiss ? `<button type="button" data-inb-dismiss="${esc(r.id)}" class="btn-secondary px-2.5 py-1 min-h-[30px] text-[11.5px] font-medium shrink-0">닫기</button>` : ""}
+                        </div>`;
+                }).join("");
+
+                listEl.querySelectorAll("[data-inb-approve]").forEach((btn) => {
+                    btn.addEventListener("click", () => approveInboundUpload(btn.getAttribute("data-inb-approve")));
+                });
+                listEl.querySelectorAll("[data-inb-skip]").forEach((btn) => {
+                    btn.addEventListener("click", () => skipInboundUpload(btn.getAttribute("data-inb-skip")));
+                });
+                listEl.querySelectorAll("[data-inb-dismiss]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        state.dismissedInboundIds.add(btn.getAttribute("data-inb-dismiss"));
+                        renderInboundEntries();
+                    });
+                });
+            }
+
+            // CSV 파싱 · XLSX 파싱 · 사전 점검 요약 로직은 공용 모듈 ledger-core.js에서 재사용
             function showDemoUploadPreview() {
                 if (typeof window.buildDemoUploadSample !== "function") return;
                 const fb = document.getElementById("uploadFeedback");
                 const pv = document.getElementById("uploadPreviewBox");
                 fb.classList.add("hidden");
                 const sample = window.buildDemoUploadSample();
-                const simRows = sample.newRows.map((r) => ({ ...r, 태그: Array.isArray(r.태그) ? r.태그.slice() : [] }));
-                applyAllRulesToRows(simRows, true);
-                const simClassified = classifyAll(simRows, {}, state.includeCoupang);
-                const unclassCount = simClassified.filter((r) => r.실효대분류 === "미분류").length;
-                const reviewCount = simClassified.filter((r) => Boolean(getReviewReason(r))).length;
-                pendingUpload = { ...sample, unclassCount, reviewCount };
+                const simSummary = Core.inspectUploadRows(sample.newRows, [], state.overrides, state.includeCoupang, getClosedMonths());
+                pendingUpload = {
+                    ...sample,
+                    unclassCount: simSummary.unclassCount,
+                    reviewCount: simSummary.reviewCount
+                };
                 document.getElementById("previewFileName").textContent = `${sample.fileName} (가짜 예시)`;
                 document.getElementById("previewStats").innerHTML = `
                     <div class="app-subtle rounded-xl p-3 border app-border-pos"><span class="t-pos block text-xs mb-1">새 거래</span><strong class="t-pos tabular-nums text-base">${sample.newRows.length}건</strong></div>
                     <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">중복 의심</span><strong class="t-ink tabular-nums text-base">${sample.dupSuspectTotal}건</strong></div>
-                    <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">미분류</span><strong class="t-ink tabular-nums text-base">${unclassCount}건</strong></div>
-                    <div class="app-subtle rounded-xl p-3 border ${reviewCount > 0 ? "app-border-neg" : "app-border"}"><span class="${reviewCount > 0 ? "t-neg" : "t-subtle"} block text-xs mb-1">확인 필요</span><strong class="${reviewCount > 0 ? "t-neg" : "t-ink"} tabular-nums text-base">${reviewCount}건</strong></div>
+                    <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">미분류</span><strong class="t-ink tabular-nums text-base">${simSummary.unclassCount}건</strong></div>
+                    <div class="app-subtle rounded-xl p-3 border ${simSummary.reviewCount > 0 ? "app-border-neg" : "app-border"}"><span class="${simSummary.reviewCount > 0 ? "t-neg" : "t-subtle"} block text-xs mb-1">확인 필요</span><strong class="${simSummary.reviewCount > 0 ? "t-neg" : "t-ink"} tabular-nums text-base">${simSummary.reviewCount}건</strong></div>
                 `;
                 pv.classList.remove("hidden");
             }
@@ -5626,17 +5420,10 @@
                     let newStatus = null;
 
                     if (name.endsWith(".xlsx") || name.endsWith(".xls")) {
-                        if (!window.XLSX) throw new Error("엑셀 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인하거나 CSV 파일로 다시 올려 주세요.");
                         const buf = await file.arrayBuffer();
-                        const wb = XLSX.read(buf, { type: "array" });
-                        const ledgerSheetName = wb.SheetNames.find((s) => s.includes("가계부")) || wb.SheetNames[wb.SheetNames.length - 1];
-                        const matrix = XLSX.utils.sheet_to_json(wb.Sheets[ledgerSheetName], { header: 1, raw: true });
-                        parsedTxs = rowsToTransactions(matrix);
-
-                        const statusSheetName = wb.SheetNames.find((s) => s.includes("뱅샐현황"));
-                        if (statusSheetName) {
-                            newStatus = parseBankSaladStatusSheet(wb.Sheets[statusSheetName]);
-                        }
+                        const res = Core.parseXlsxBuffer(buf, window.XLSX);
+                        parsedTxs = res.parsedTxs;
+                        newStatus = res.newStatus;
                     } else if (name.endsWith(".csv")) {
                         const buf = await file.arrayBuffer();
                         let text = new TextDecoder("utf-8").decode(buf);
@@ -5652,41 +5439,26 @@
                         throw new Error("파일에서 거래 내역을 찾지 못했어요. 기존 데이터는 그대로 두었습니다.");
                     }
 
-                    const existingIds = new Set(state.transactions.map((r) => r.거래ID));
-                    const existingLoose = new Set(state.transactions.map((r) => `${r.날짜}|${r.금액}|${r.내용}`));
-                    const newRows = parsedTxs.filter((r) => !existingIds.has(r.거래ID));
-                    const dupCount = parsedTxs.length - newRows.length;
-                    const looseDupCount = newRows.filter((r) => existingLoose.has(`${r.날짜}|${r.금액}|${r.내용}`)).length;
-                    const dupSuspectTotal = dupCount + looseDupCount;
-                    const monthsFound = Array.from(new Set(parsedTxs.map((r) => r.날짜.slice(0, 7)))).sort();
-
-                    // 기능 4 + 분류 규칙: 반영 전 사전 분류 점검 (사본에만 규칙 시뮬레이션)
-                    const simRows = newRows.map((r) => ({ ...r, 태그: Array.isArray(r.태그) ? r.태그.slice() : [] }));
-                    const ruleMatchedCnt = applyAllRulesToRows(simRows, true);
-                    const simClassified = classifyAll(simRows, {}, state.includeCoupang);
-                    const unclassCount = simClassified.filter((r) => r.실효대분류 === "미분류").length;
-                    const reviewCount = simClassified.filter((r) => Boolean(getReviewReason(r))).length;
+                    const inspected = Core.inspectUploadRows(
+                        parsedTxs,
+                        state.transactions,
+                        state.overrides,
+                        state.includeCoupang,
+                        getClosedMonths()
+                    );
 
                     pendingUpload = {
                         fileName: file.name,
-                        newRows,
-                        dupCount,
-                        looseDupCount,
-                        dupSuspectTotal,
-                        unclassCount,
-                        reviewCount,
-                        ruleMatchedCnt,
-                        totalRows: parsedTxs.length,
-                        monthsFound,
+                        ...inspected,
                         newStatus
                     };
 
                     document.getElementById("previewFileName").textContent = file.name;
                     document.getElementById("previewStats").innerHTML = `
-                        <div class="app-subtle rounded-xl p-3 border app-border-pos"><span class="t-pos block text-xs mb-1">새 거래</span><strong class="t-pos tabular-nums text-base">${newRows.length}건</strong></div>
-                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">중복 의심</span><strong class="t-ink tabular-nums text-base">${dupSuspectTotal}건</strong></div>
-                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">미분류</span><strong class="t-ink tabular-nums text-base">${unclassCount}건</strong></div>
-                        <div class="app-subtle rounded-xl p-3 border ${reviewCount > 0 ? "app-border-neg" : "app-border"}"><span class="${reviewCount > 0 ? "t-neg" : "t-subtle"} block text-xs mb-1">확인 필요</span><strong class="${reviewCount > 0 ? "t-neg" : "t-ink"} tabular-nums text-base">${reviewCount}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border app-border-pos"><span class="t-pos block text-xs mb-1">새 거래</span><strong class="t-pos tabular-nums text-base">${inspected.newRows.length}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">중복 의심</span><strong class="t-ink tabular-nums text-base">${inspected.dupSuspectTotal}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">미분류</span><strong class="t-ink tabular-nums text-base">${inspected.unclassCount}건</strong></div>
+                        <div class="app-subtle rounded-xl p-3 border ${inspected.reviewCount > 0 ? "app-border-neg" : "app-border"}"><span class="${inspected.reviewCount > 0 ? "t-neg" : "t-subtle"} block text-xs mb-1">확인 필요</span><strong class="${inspected.reviewCount > 0 ? "t-neg" : "t-ink"} tabular-nums text-base">${inspected.reviewCount}건</strong></div>
                     `;
                     pv.classList.remove("hidden");
                 } catch (err) {
@@ -5698,71 +5470,6 @@
                     fb.textContent = `업로드하지 못했어요: ${friendly}`;
                     fb.classList.remove("hidden");
                 }
-            }
-
-            function parseBankSaladStatusSheet(ws) {
-                const matrix = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true });
-                const assets = [];
-                let curCat = "";
-                let mode = "";
-                const investments = [];
-                const insurances = [];
-                const loans = [];
-                for (const row of matrix) {
-                    const b = String(row[1] ?? "").trim();
-                    if (b.includes("3.재무현황")) { mode = "asset"; continue; }
-                    if (b.includes("4.보험현황")) { mode = "ins"; continue; }
-                    if (b.includes("5.투자현황")) { mode = "inv"; continue; }
-                    if (b.includes("6.대출현황")) { mode = "loan"; continue; }
-
-                    if (mode === "asset") {
-                        if (b === "총자산" || b === "순자산" || b === "항목") continue;
-                        if (b) curCat = b;
-                        const name = String(row[2] ?? "").trim();
-                        if (name && curCat) assets.push({ 분류: curCat, 상품명: name, 금액: parseAmount(row[4]) });
-                    } else if (mode === "ins") {
-                        if (!b || b === "금융사" || b === "총계") continue;
-                        insurances.push({
-                            금융사: b,
-                            보험명: String(row[2] ?? "").trim(),
-                            계약상태: String(row[4] ?? "").trim(),
-                            총납입금: parseAmount(row[5]),
-                            계약일자: fmtDateDot(normalizeDateStr(row[6])),
-                            만기일자: fmtDateDot(normalizeDateStr(row[7]))
-                        });
-                    } else if (mode === "inv") {
-                        if (!b || b === "투자상품종류" || b === "총계") continue;
-                        investments.push({
-                            종류: b,
-                            금융사: String(row[2] ?? "").trim(),
-                            상품명: String(row[3] ?? "").trim(),
-                            투자원금: parseAmount(row[5]),
-                            평가금액: parseAmount(row[6]),
-                            수익률: Number(row[7]) || 0
-                        });
-                    } else if (mode === "loan") {
-                        if (!b || b === "대출종류" || b === "총계") continue;
-                        loans.push({
-                            대출종류: b,
-                            금융사: String(row[2] ?? "").trim(),
-                            상품명: String(row[3] ?? "").trim(),
-                            대출원금: parseAmount(row[5]),
-                            대출잔액: parseAmount(row[6]),
-                            대출금리: Number(row[7]) || 0,
-                            대출신규일: fmtDateDot(normalizeDateStr(row[8])),
-                            대출만기일: fmtDateDot(normalizeDateStr(row[9]))
-                        });
-                    }
-                }
-                const today = new Date();
-                const dateStr = `${today.getFullYear()}.${String(today.getMonth() + 1).padStart(2, "0")}.${String(today.getDate()).padStart(2, "0")}`;
-                return {
-                    customer: { 기준일: dateStr },
-                    assets,
-                    insurances,
-                    investments,
-                    loans
-                };
             }
 
             
@@ -6170,71 +5877,7 @@
                     // 렌더 시 새 월 순자산 이력을 먼저 기록한 뒤 저장해 누락을 방지
                     renderAll();
                     saveState();
-
-                    const fb = document.getElementById("uploadFeedback");
-                    fb.className = "rounded-xl p-4 border app-border app-subtle space-y-3";
-                    fb.innerHTML = `
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <p class="text-[14px] font-bold t-pos">반영 완료 · ${esc(summary.fileName)}</p>
-                            <button type="button" id="undoLastUploadBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold">방금 업로드 되돌리기</button>
-                        </div>
-                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12.5px]">
-                            <button type="button" data-upload-jump="new" class="app-card p-3 text-left app-row-hover transition">
-                                <span class="t-subtle block">새 거래 보기</span>
-                                <strong class="t-pos text-[15px] tabular-nums">${summary.newRows.length}건 ›</strong>
-                            </button>
-                            <button type="button" data-upload-jump="dup" class="app-card p-3 text-left app-row-hover transition">
-                                <span class="t-subtle block">중복 의심</span>
-                                <strong class="t-ink text-[15px] tabular-nums">${summary.dupSuspectTotal}건</strong>
-                            </button>
-                            <button type="button" data-upload-jump="unclass" class="app-card p-3 text-left app-row-hover transition">
-                                <span class="t-subtle block">미분류 보기</span>
-                                <strong class="t-ink text-[15px] tabular-nums">${summary.unclassCount}건 ›</strong>
-                            </button>
-                            <button type="button" data-upload-jump="review" class="app-card p-3 text-left app-row-hover transition">
-                                <span class="t-subtle block">확인 필요 열기</span>
-                                <strong class="${summary.reviewCount > 0 ? "t-neg" : "t-ink"} text-[15px] tabular-nums">${summary.reviewCount}건 ›</strong>
-                            </button>
-                        </div>
-                    `;
-                    fb.classList.remove("hidden");
-
-                    fb.querySelector("#undoLastUploadBtn").addEventListener("click", () => {
-                        if (!lastUploadSnapshot) return;
-                        state.transactions = lastUploadSnapshot.prevTransactions;
-                        state.status = lastUploadSnapshot.prevStatus;
-                        state.updatedAt = lastUploadSnapshot.prevUpdatedAt;
-                        state.overrides.__netWorthHistory = lastUploadSnapshot.prevNetWorthHistory || {};
-                        lastUploadSnapshot = null;
-                        renderAll();
-                        saveState();
-                        fb.className = "rounded-xl p-4 text-[13.5px] badge-neutral font-medium";
-                        fb.textContent = "방금 올린 업로드를 되돌려 이전 상태로 복구했어요.";
-                    });
-
-                    fb.querySelectorAll("[data-upload-jump]").forEach((btn) => {
-                        btn.addEventListener("click", () => {
-                            const mode = btn.getAttribute("data-upload-jump");
-                            if (mode === "review") {
-                                openReviewModal();
-                                return;
-                            }
-                            if (mode === "dup") {
-                                alert(`동일 거래 ${summary.dupCount}건은 자동 제외했고, 날짜 · 금액 · 내용이 같은 중복 의심 ${summary.looseDupCount}건은 거래 내역에서 확인해 주세요.`);
-                                return;
-                            }
-                            state.selectedMonth = "all";
-                            document.getElementById("txSearchInput").value = "";
-                            document.getElementById("txStatusFilter").value = "all";
-                            document.getElementById("txPaymentFilter").value = "all";
-                            if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
-                            document.getElementById("txCategoryFilter").value = mode === "unclass" ? "미분류" : "all";
-                            state.txViewMode = "flat";
-                            state.visibleLimit = PAGE_STEP;
-                            switchTab("tabBtnTransactions");
-                            renderAll();
-                        });
-                    });
+                    showUploadAppliedFeedback(summary);
                 });
 
                 document.getElementById("cancelMergeBtn").addEventListener("click", () => {
@@ -6527,6 +6170,40 @@
                 if (demoUpBtn) {
                     demoUpBtn.addEventListener("click", () => {
                         if (IS_DEMO) showDemoUploadPreview();
+                    });
+                }
+                const demoDupBtn = document.getElementById("demoAddDuplicateInboundBtn");
+                if (demoDupBtn) {
+                    demoDupBtn.addEventListener("click", () => {
+                        if (!IS_DEMO) return;
+                        state.inboundUploads = [
+                            {
+                                id: `demo_inb_dup_${Date.now()}`,
+                                file_name: "예시님_2026-12-01~2026-12-28.zip",
+                                status: "duplicate",
+                                message: "이미 같은 파일이 들어와 있어 중복으로 건너뛰었어요.",
+                                created_at: new Date().toISOString()
+                            },
+                            ...(state.inboundUploads || [])
+                        ].slice(0, 5);
+                        renderInboundEntries();
+                    });
+                }
+                const demoPinErrBtn = document.getElementById("demoAddPinErrInboundBtn");
+                if (demoPinErrBtn) {
+                    demoPinErrBtn.addEventListener("click", () => {
+                        if (!IS_DEMO) return;
+                        state.inboundUploads = [
+                            {
+                                id: `demo_inb_fail_${Date.now()}`,
+                                file_name: "예시님_잘못된암호_샘플.zip",
+                                status: "failed",
+                                message: "압축 해제에 실패했어요. 서버에 저장된 PIN이 맞지 않거나 파일이 손상되었을 수 있어요.",
+                                created_at: new Date().toISOString()
+                            },
+                            ...(state.inboundUploads || [])
+                        ].slice(0, 5);
+                        renderInboundEntries();
                     });
                 }
                 const stDlg = document.getElementById("swipeTagDialog");
