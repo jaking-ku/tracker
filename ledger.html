@@ -784,19 +784,30 @@
                         </label>
                     </div>
 
-                    <!-- 수입 계산내역 카드 (실질 수입 산출 근거 및 항목별 확인·보정) -->
-                    <div id="incomeBreakdownCard" class="app-card p-4 sm:p-6 space-y-3">
-                        <div class="flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <h2 class="text-[17px] font-bold t-ink">수입 계산내역</h2>
-                                <p id="incomeBreakdownTotal" class="text-[12.5px] t-subtle tabular-nums mt-0.5">0원</p>
+                    <!-- 수입 계산내역 커튼 (기본 접힘: 실질 수입 산출 근거 및 항목별 확인·보정) -->
+                    <details id="incomeBreakdownCard" class="app-details app-card overflow-hidden">
+                        <summary class="px-4 sm:px-6 py-4 flex items-center justify-between gap-3 app-row-hover transition">
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-center gap-1.5 min-w-0">
+                                    <span class="text-[15px] font-semibold t-ink truncate">수입 계산내역</span>
+                                    <span id="incomeCountBadge" class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums shrink-0">0건</span>
+                                </div>
+                                <p id="incomeBreakdownTotal" class="text-[12px] t-subtle tabular-nums mt-0.5 truncate">눌러서 항목별 내역 보기</p>
                             </div>
-                            <button type="button" data-expand-list="incomes" class="text-[13px] font-medium t-subtle hover:t-ink min-h-[36px] px-2 whitespace-nowrap hidden shrink-0">전체 보기 ›</button>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <span id="incomeHeaderAmount" class="text-[15px] sm:text-[16px] font-bold t-pos tabular-nums whitespace-nowrap">0원</span>
+                                <span class="material-symbols-outlined text-[20px] t-subtle chevron-rot shrink-0">expand_more</span>
+                            </div>
+                        </summary>
+                        <div class="px-4 sm:px-6 pb-4 pt-3 border-t app-border space-y-3">
+                            <div id="incomeFormulaNote" class="app-subtle border app-border px-3.5 py-2.5 text-[12.5px] t-muted leading-relaxed tabular-nums"></div>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div id="incomeCatChips" class="flex flex-wrap gap-1.5 min-w-0 flex-1"></div>
+                                <button type="button" data-expand-list="incomes" class="text-[13px] font-medium t-subtle hover:t-ink min-h-[36px] px-2 whitespace-nowrap hidden shrink-0">전체 보기 ›</button>
+                            </div>
+                            <div id="incomeItemsWrap" class="app-divider -mx-4 sm:-mx-6"></div>
                         </div>
-                        <div id="incomeFormulaNote" class="app-subtle border app-border px-3.5 py-2.5 text-[12.5px] t-muted leading-relaxed tabular-nums"></div>
-                        <div id="incomeCatChips" class="flex flex-wrap gap-1.5"></div>
-                        <div id="incomeItemsWrap" class="app-divider -mx-4 sm:-mx-6"></div>
-                    </div>
+                    </details>
 
                     <!-- 카테고리 순위 (많이 쓴 곳: 상위 5개 + 전체 보기) -->
                     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -3197,8 +3208,10 @@
                 btn.textContent = expanded ? "접기" : `전체 보기 (${totalCount}) ›`;
             }
 
-            // 홈 소비패턴: 실질 수입 산출 근거 및 항목별 계산내역 카드
+            // 홈 소비패턴: 실질 수입 산출 근거 및 항목별 계산내역 커튼
             function renderIncomeBreakdown(scopeRows, curSum, isAllMonths, monthCount) {
+                const countEl = document.getElementById("incomeCountBadge");
+                const headerAmtEl = document.getElementById("incomeHeaderAmount");
                 const totalEl = document.getElementById("incomeBreakdownTotal");
                 const formulaEl = document.getElementById("incomeFormulaNote");
                 const chipsEl = document.getElementById("incomeCatChips");
@@ -3211,9 +3224,11 @@
                 const transferInRows = scopeRows.filter((r) => r.정제구분 === "정산기타입금");
                 const excludedIncAmt = curSum.rawInc - curSum.realInc;
 
+                if (countEl) countEl.textContent = `${incRows.length}건`;
+                if (headerAmtEl) headerAmtEl.textContent = fmtWon(curSum.realInc);
                 totalEl.textContent = isAllMonths
-                    ? `합계 ${fmtWon(curSum.realInc)} · ${incRows.length}건 · 월평균 ${fmtWon(curSum.realInc / Math.max(1, monthCount))}`
-                    : `합계 ${fmtWon(curSum.realInc)} · ${incRows.length}건`;
+                    ? `월평균 ${fmtWon(curSum.realInc / Math.max(1, monthCount))}`
+                    : "눌러서 항목별 내역 보기";
 
                 let formulaHtml = `원본 수입 ${fmtWon(curSum.rawInc)} − 제외 ${fmtWon(excludedIncAmt)} = <strong class="t-pos font-semibold">${fmtWon(curSum.realInc)}</strong>`;
                 if (transferInRows.length > 0 && curSum.transferIn > 0) {
@@ -5699,13 +5714,16 @@
                     });
                 });
 
-                // 수입 KPI 카드 클릭 -> 수입 계산내역 카드로 이동 (? 도움말 버튼 제외)
+                // 수입 KPI 카드 클릭 -> 수입 계산내역 커튼 자동으로 펼친 뒤 스크롤 이동 (? 도움말 버튼 제외)
                 const kpiIncCard = document.getElementById("kpiIncomeCard");
                 if (kpiIncCard) {
                     kpiIncCard.addEventListener("click", (e) => {
                         if (e.target.closest(".help-tip-btn")) return;
                         const target = document.getElementById("incomeBreakdownCard");
-                        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+                        if (target) {
+                            target.open = true;
+                            target.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }
                     });
                 }
 
