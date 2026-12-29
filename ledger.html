@@ -5472,8 +5472,11 @@
                     btn.addEventListener("click", () => skipInboundUpload(btn.getAttribute("data-inb-skip")));
                 });
                 listEl.querySelectorAll("[data-inb-dismiss]").forEach((btn) => {
-                    btn.addEventListener("click", () => {
-                        state.dismissedInboundIds.add(btn.getAttribute("data-inb-dismiss"));
+                    btn.addEventListener("click", async () => {
+                        const id = btn.getAttribute("data-inb-dismiss");
+                        const ok = await updateInboundStatus(id, "skipped");
+                        if (!ok) return;
+                        state.dismissedInboundIds.add(id);
                         renderInboundEntries();
                     });
                 });
