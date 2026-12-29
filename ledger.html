@@ -38,7 +38,7 @@
             --canvas: #F5F5F7;
             --bg-card: #FFFFFF;
             --bg-sidebar: #FFFFFF;
-            --bg-header: rgba(245, 245, 247, 0.84);
+            --bg-header: #F5F5F7;
             --bg-subtle: #F2F2F4;
             --bg-hover: #ECECF0;
             --bg-active: #E8E8ED;
@@ -86,7 +86,7 @@
             --canvas: #010102;
             --bg-card: #0F1011;
             --bg-sidebar: #0B0C0D;
-            --bg-header: rgba(15, 16, 17, 0.84);
+            --bg-header: #0F1011;
             --bg-subtle: #141516;
             --bg-hover: #1B1D20;
             --bg-active: #1F2126;
@@ -497,6 +497,10 @@
             box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22);
         }
         .tx-drag-handle { touch-action: none; cursor: grab; }
+        .tx-row-selected {
+            background-color: var(--accent-soft) !important;
+            box-shadow: inset 3px 0 0 var(--accent);
+        }
         .tx-swipe-row { touch-action: pan-y; transition: transform 0.16s ease, background-color 0.16s ease; will-change: transform; }
         .tx-swipe-row.swiping { transition: none; user-select: none; }
         .tx-swipe-row.swipe-exclude { background-color: var(--neg-soft) !important; }
@@ -587,7 +591,7 @@
                 </div>
                 <div class="min-w-0">
                     <p class="text-[15px] font-semibold t-ink tracking-tight leading-tight">나만의 가계부</p>
-                    <p class="text-xs t-subtle mt-0.5 truncate" id="dataCoverageText">데이터 대기 중</p>
+                    <p class="text-[11.5px] t-subtle mt-0.5 leading-snug break-keep" id="dataCoverageText">데이터 대기 중</p>
                 </div>
             </div>
 
@@ -642,9 +646,9 @@
             <!-- 상단 고정 헤더 (1행: 제목·동기화·금액가리기·설정 / 2행: ‹ 월 ›) -->
             <header class="app-header sticky top-0 z-20 border-b">
                 <!-- 데모 모드 전용 상단 고정 안내 배너 (실제 앱에서는 hidden) -->
-                <div id="demoBanner" hidden class="border-b px-4 py-2 text-[12.5px] font-semibold flex items-center justify-between gap-2" style="background-color: var(--warn-soft); border-color: var(--warn-border); color: var(--ink);">
-                    <span class="truncate min-w-0">데모 데이터로 보는 중 · 실제 계좌와 연결되지 않아요</span>
-                    <button type="button" id="demoResetBtn" class="btn-secondary px-2.5 py-1 min-h-[30px] text-[12px] font-semibold whitespace-nowrap shrink-0">초기화</button>
+                <div id="demoBanner" hidden class="border-b px-4 py-2 text-[12px] sm:text-[12.5px] font-semibold flex items-center justify-between gap-2" style="background-color: var(--warn-soft); border-color: var(--warn-border); color: var(--ink);">
+                    <span id="demoBannerText" class="truncate min-w-0">데모 데이터로 보는 중 · 실제 계좌와 연결되지 않아요</span>
+                    <button type="button" id="demoResetBtn" title="데모 데이터와 테마·금액 가리기 설정을 처음 상태로 되돌립니다" class="btn-secondary px-2.5 py-1 min-h-[30px] text-[12px] font-semibold whitespace-nowrap shrink-0">데이터·화면 초기화</button>
                 </div>
                 <div class="max-w-[1120px] mx-auto px-4 sm:px-6 pt-3 pb-2.5 space-y-2">
                     <div class="flex items-center justify-between gap-2 min-w-0">
@@ -943,10 +947,15 @@
                     <!-- 기능 5: 저장된 필터 칩 바 (저장된 필터가 있을 때만 표시) -->
                     <div id="savedFiltersBar" hidden class="flex flex-nowrap overflow-x-auto no-scrollbar items-center gap-1.5 py-0.5"></div>
 
-                    <!-- 기능 5: 일괄 변경 되돌리기 배너 -->
+                    <!-- 기능 5: 일괄 변경 되돌리기 배너 (일정 시간 후 자동 숨김 + 닫기 버튼) -->
                     <div id="txBulkUndoBar" hidden class="app-card px-4 py-3 flex items-center justify-between gap-2 text-[13px]">
-                        <span id="txBulkUndoText" class="font-medium t-ink truncate"></span>
-                        <button type="button" id="txBulkUndoBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold shrink-0 whitespace-nowrap">되돌리기</button>
+                        <span id="txBulkUndoText" class="font-medium t-ink min-w-0 flex-1 leading-snug"></span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" id="txBulkUndoBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold whitespace-nowrap">되돌리기</button>
+                            <button type="button" id="txBulkUndoCloseBtn" aria-label="배너 닫기" class="w-8 h-8 rounded-full flex items-center justify-center t-subtle hover:t-ink">
+                                <span class="material-symbols-outlined text-[18px]">close</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- 기능 5: 일괄 분류 액션 바 (선택 모드 시 노출) -->
@@ -962,6 +971,7 @@
                             <select id="txBulkCatSelect" class="app-control border px-3 py-2 text-[13.5px] min-h-[38px] min-w-0 flex-1"></select>
                             <button type="button" id="txBulkApplyBtn" class="btn-primary px-4 py-2 min-h-[38px] text-[13px] font-semibold whitespace-nowrap shrink-0">일괄 변경</button>
                         </div>
+                        <p id="txBulkErrorBox" hidden class="text-[12px] font-medium t-neg leading-snug"></p>
                     </div>
 
                     <!-- 검색 + 필터 접힘 + 보기 모드 -->
@@ -1072,7 +1082,7 @@
                         <summary class="px-4 sm:px-6 py-4 flex items-center justify-between gap-2 cursor-pointer select-none list-none">
                             <div class="min-w-0">
                                 <h2 class="text-[17px] font-bold t-ink">월별 순자산 추이</h2>
-                                <p class="text-[12.5px] t-subtle mt-0.5 truncate">막대를 누르면 그 달 상세를 볼 수 있어요</p>
+                                <p class="text-[12.5px] t-subtle mt-0.5 truncate">막대를 누르면 상세를 볼 수 있어요 · 점선 칸은 기록 없음</p>
                             </div>
                             <span class="material-symbols-outlined text-[20px] t-subtle shrink-0">expand_more</span>
                         </summary>
@@ -1278,15 +1288,16 @@
         </form>
     </dialog>
 
-        <!-- 거래 상세 및 수동 보정 다이얼로그 -->
-    <dialog id="txDetailDialog" class="w-[92vw] max-w-md shadow-2xl">
-        <form method="dialog" class="p-6 space-y-4">
-            <div class="flex items-center justify-between">
+        <!-- 거래 상세 및 수동 보정 다이얼로그 (상단 헤더 · 스크롤 본문 · 하단 고정 버튼) -->
+    <dialog id="txDetailDialog" class="w-[92vw] max-w-md max-h-[88vh] shadow-2xl overflow-hidden">
+        <form method="dialog" class="flex flex-col max-h-[88vh]">
+            <div class="px-5 py-4 border-b app-border flex items-center justify-between gap-2 shrink-0">
                 <h3 class="text-[17px] font-semibold t-ink">거래 상세 및 분류 보정</h3>
                 <button type="submit" aria-label="닫기" class="p-1 rounded-lg t-subtle hover:t-ink">
                     <span class="material-symbols-outlined text-[20px]">close</span>
                 </button>
             </div>
+            <div class="px-5 py-4 overflow-y-auto space-y-4 flex-1">
             <div id="txClosedNotice" hidden class="badge-neg border app-border-neg px-3.5 py-2.5 rounded-xl text-[12.5px] font-medium flex items-center gap-2">
                 <span class="material-symbols-outlined text-[17px] shrink-0">lock</span>
                 <span>마감된 달이라 수정할 수 없어요. 먼저 상단 자물쇠 버튼으로 마감을 해제해 주세요.</span>
@@ -1339,9 +1350,10 @@
                     <button type="button" id="saveRuleAndApplyBtn" class="btn-secondary px-2.5 py-2 min-h-[36px] text-[12px] font-semibold t-accent whitespace-nowrap">저장 + 기존 적용</button>
                 </div>
             </div>
-            <div class="flex justify-end gap-2 pt-2">
-                <button type="submit" class="btn-secondary px-4 py-2 text-[13.5px] font-medium">취소</button>
-                <button type="button" id="saveOverrideBtn" class="btn-primary px-5 py-2 text-[13.5px] font-semibold">저장</button>
+            </div>
+            <div class="px-5 py-3.5 border-t app-border flex justify-end gap-2 shrink-0" style="background-color: var(--bg-card);">
+                <button type="submit" class="btn-secondary px-4 py-2 min-h-[38px] text-[13.5px] font-medium">취소</button>
+                <button type="button" id="saveOverrideBtn" class="btn-primary px-5 py-2 min-h-[38px] text-[13.5px] font-semibold">저장</button>
             </div>
         </form>
     </dialog>
@@ -1708,8 +1720,30 @@
                     .replace(/'/g, "&#39;");
             }
 
+            let undoBannerTimer = null;
+            let demoBannerTimer = null;
+
+            function scheduleUndoAutoHide() {
+                if (undoBannerTimer) clearTimeout(undoBannerTimer);
+                undoBannerTimer = setTimeout(() => {
+                    state.bulkUndoSnapshot = null;
+                    state.subgroupUndoSnapshot = null;
+                    state.swipeUndoSnapshot = null;
+                    const bar = document.getElementById("txBulkUndoBar");
+                    if (bar) bar.hidden = true;
+                    undoBannerTimer = null;
+                }, 6000);
+            }
+
+            function clearUndoSnapshots() {
+                if (undoBannerTimer) { clearTimeout(undoBannerTimer); undoBannerTimer = null; }
+                state.bulkUndoSnapshot = null;
+                state.subgroupUndoSnapshot = null;
+                state.swipeUndoSnapshot = null;
+            }
+
             function fmtWon(n, signed = false) {
-                if (state.hideAmounts) return "••••원";
+                if (state.hideAmounts) return "•••원";
                 const v = Math.round(Number(n) || 0);
                 const abs = Math.abs(v).toLocaleString("ko-KR");
                 if (v < 0) return `−${abs}원`;
@@ -1718,7 +1752,7 @@
             }
 
             function fmtMan(n) {
-                if (state.hideAmounts) return "••••";
+                if (state.hideAmounts) return "•••";
                 const v = Number(n) || 0;
                 const m = v / 10000;
                 if (Math.abs(m) >= 100) return `${Math.round(m).toLocaleString("ko-KR")}만`;
@@ -1747,10 +1781,21 @@
                     btn.setAttribute("aria-pressed", state.hideAmounts ? "true" : "false");
                     btn.textContent = state.hideAmounts ? "금액 보기" : "금액 가리기";
                 }
-                // 금액 가리기 상태에서는 금액 범위 검색 입력칸 숫자도 함께 마스킹
+                // 금액 가리기 상태에서는 금액 범위 검색 입력칸 숫자도 자리수 무관 고정 길이로 마스킹
                 ["txMinAmountInput", "txMaxAmountInput"].forEach((id) => {
                     const inp = document.getElementById(id);
-                    if (inp) inp.type = state.hideAmounts ? "password" : "text";
+                    if (!inp) return;
+                    if (state.hideAmounts) {
+                        if (inp.value !== "•••") inp.dataset.rawValue = inp.value;
+                        inp.value = inp.dataset.rawValue ? "•••" : "";
+                        inp.readOnly = true;
+                    } else {
+                        inp.readOnly = false;
+                        if (inp.value === "•••" || inp.dataset.rawValue !== undefined) {
+                            inp.value = inp.dataset.rawValue || "";
+                            delete inp.dataset.rawValue;
+                        }
+                    }
                 });
             }
 
@@ -2435,9 +2480,31 @@
                 state.txSelectedIds.clear();
                 state.txSelectMode = false;
                 pendingUpload = null;
+                clearUndoSnapshots();
+                if (isReset) {
+                    // 초기화 시 데이터뿐 아니라 테마와 금액 가리기 상태까지 처음 값으로 복원
+                    state.hideAmounts = false;
+                    document.documentElement.classList.remove("theme-dark");
+                    try { localStorage.setItem(THEME_KEY, "apple"); } catch (e) {}
+                    syncThemeUI();
+                    syncPrivacyUI();
+                }
 
                 const banner = document.getElementById("demoBanner");
                 if (banner) banner.hidden = false;
+                const bannerText = document.getElementById("demoBannerText");
+                if (bannerText) {
+                    if (demoBannerTimer) clearTimeout(demoBannerTimer);
+                    if (isReset) {
+                        bannerText.textContent = "처음 상태(데이터·테마·가리기)로 초기화했어요";
+                        demoBannerTimer = setTimeout(() => {
+                            bannerText.textContent = "데모 데이터로 보는 중 · 실제 계좌와 연결되지 않아요";
+                            demoBannerTimer = null;
+                        }, 3000);
+                    } else {
+                        bannerText.textContent = "데모 데이터로 보는 중 · 실제 계좌와 연결되지 않아요";
+                    }
+                }
                 const demoUpBtn = document.getElementById("demoSampleUploadBtn");
                 if (demoUpBtn) demoUpBtn.hidden = false;
                 const roleBadge = document.getElementById("accountRoleBadge");
@@ -2534,15 +2601,18 @@
                 if (!btn) return;
                 const groups = Array.from(document.querySelectorAll("#fxGroupsContainer .fx-curtain-group"));
                 if (!groups.length) {
-                    btn.textContent = "모두 펼치기";
-                    btn.disabled = true;
-                    btn.classList.add("opacity-50");
+                    btn.classList.add("hidden");
                     return;
                 }
+                btn.classList.remove("hidden");
                 btn.disabled = false;
                 btn.classList.remove("opacity-50");
                 const allOpen = groups.every((el) => el.getAttribute("data-open") === "true");
-                btn.textContent = allOpen ? "모두 접기" : "모두 펼치기";
+                if (groups.length === 1) {
+                    btn.textContent = allOpen ? "접기" : "펼치기";
+                } else {
+                    btn.textContent = allOpen ? "모두 접기" : "모두 펼치기";
+                }
             }
 
             function renderFixedExpenses() {
@@ -2970,16 +3040,28 @@
             function renderScheduleEntry() {
                 const wrap = document.getElementById("homeScheduleEntry");
                 if (!wrap) return;
+                const months = getMonths();
+                const latestMonth = months.length ? months[months.length - 1] : null;
+                // 과거 특정 월을 조회 중이면 오늘 기준 예정 배너를 숨겨 혼동을 방지
+                if (state.selectedMonth !== "all" && latestMonth && state.selectedMonth !== latestMonth) {
+                    wrap.hidden = true;
+                    wrap.innerHTML = "";
+                    return;
+                }
+                wrap.hidden = false;
                 const { upcoming } = buildUpcomingSchedule();
                 if (!upcoming.length) {
                     wrap.innerHTML = `<button type="button" id="homeNextScheduleBtn" class="w-full app-card px-4 py-3 text-left text-[13px] t-subtle">예정된 결제나 만기 일정이 없어요 · 전체 보기 ›</button>`;
                 } else {
                     const first = upcoming[0];
                     const amtText = first.amount > 0 ? fmtWon(first.amount) : "금액 미등록";
+                    const dayBadge = state.selectedMonth === "all"
+                        ? `${first.dateStr.slice(5)} 예정`
+                        : fmtDayDiff(first.dDay);
                     wrap.innerHTML = `
                         <button type="button" id="homeNextScheduleBtn" class="w-full app-card px-4 py-3 flex items-center justify-between gap-2 text-left app-row-hover transition">
                             <div class="flex items-center gap-2 min-w-0 flex-1">
-                                <span class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0">${esc(fmtDayDiff(first.dDay))}</span>
+                                <span class="badge-neutral px-2 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0">${esc(dayBadge)}</span>
                                 <span class="text-[13.5px] font-semibold t-ink truncate">${esc(first.name)}</span>
                             </div>
                             <span class="text-[13px] font-bold tabular-nums t-ink shrink-0 whitespace-nowrap">${amtText} ›</span>
@@ -3233,7 +3315,7 @@
                     icon: "cleaning_services",
                     tone: "accent",
                     title: "데이터 왜곡 자동 교정",
-                    body: `가승인 취소 상계 ${fmtWon(cur.canceledAbs)}, 내부중복 지출 ${fmtWon(cur.internalExp)}, 저축 · 투자 재분류 ${fmtWon(cur.savingInv)}를 분리했습니다. ${cur.recovExp > 0 ? `누락된 쿠팡 계좌이체 ${fmtWon(cur.recovExp)}도 소비로 복구했습니다.` : ""}`
+                    body: `가승인 취소 상계 ${fmtWon(cur.canceledAbs)}, 내부중복 지출 ${fmtWon(cur.internalExp)}, 저축 · 투자 재분류 ${fmtWon(cur.savingInv)}을 분리했습니다. ${cur.recovExp > 0 ? `누락된 ${IS_DEMO ? "간편결제" : "쿠팡"} 계좌이체 ${fmtWon(cur.recovExp)}도 소비로 복구했습니다.` : ""}`
                 });
 
                 if (prev) {
@@ -3288,7 +3370,7 @@
                     icon: "directions_car",
                     tone: "neutral",
                     title: "교통 · 간편이체 점검",
-                    body: `순수 택시비 ${fmtWon(taxiVal)}, 기타 출금이체(카카오페이 등 용도 미확인) ${fmtWon(cur.transferOut)}가 집계되었습니다. 정산 입금은 ${fmtWon(cur.transferIn)}입니다.`
+                    body: `순수 택시비 ${fmtWon(taxiVal)}, 기타 출금이체(간편이체 등 용도 미확인) ${fmtWon(cur.transferOut)}이 집계되었습니다. 정산 입금은 ${fmtWon(cur.transferIn)}입니다.`
                 });
 
                 const headCls = {
@@ -3683,7 +3765,7 @@
                 const amtCls = isExcluded ? "t-tertiary" : (isIncomeOrSave ? "t-pos" : "t-ink");
                 const checked = state.txSelectedIds.has(r.거래ID);
                 const checkHtml = state.txSelectMode
-                    ? `<input type="checkbox" ${checked ? "checked" : ""} aria-label="거래 선택" class="app-check w-5 h-5 mt-1 shrink-0 pointer-events-none">`
+                    ? `<input type="checkbox" data-tx-check="${esc(r.거래ID)}" ${checked ? "checked" : ""} aria-label="거래 선택" class="app-check w-5 h-5 mt-1 shrink-0 cursor-pointer">`
                     : "";
                 const dragHandleHtml = canDrag
                     ? `<span class="tx-drag-handle material-symbols-outlined text-[16px] t-tertiary pt-0.5 shrink-0 select-none" aria-hidden="true">drag_indicator</span>`
@@ -3692,7 +3774,7 @@
                     ? `data-draggable-tx="1" data-tx-name="${esc(r.내용)}" data-tx-amount="${esc(fmtWon(r.금액, true))}"`
                     : "";
                 return `
-                <div role="button" tabindex="0" data-tx-id="${esc(r.거래ID)}" ${dragAttrs} class="px-4 sm:px-6 py-3.5 flex items-start justify-between gap-2.5 sm:gap-3 app-row-hover cursor-pointer transition ${checked && state.txSelectMode ? "app-subtle" : ""}">
+                <div role="button" tabindex="0" data-tx-id="${esc(r.거래ID)}" ${dragAttrs} class="px-4 sm:px-6 py-3.5 flex items-start justify-between gap-2.5 sm:gap-3 app-row-hover cursor-pointer transition ${checked && state.txSelectMode ? "tx-row-selected" : ""}">
                     ${checkHtml}${dragHandleHtml}
                     <div class="min-w-0 flex-1">
                         <p class="font-semibold t-ink text-[14.5px] leading-snug line-clamp-2">${esc(r.내용)}</p>
@@ -3715,6 +3797,12 @@
                 return Array.isArray(raw) ? raw : [];
             }
 
+            function getAmountFilterRaw(id) {
+                const el = document.getElementById(id);
+                if (!el) return "";
+                return state.hideAmounts ? String(el.dataset.rawValue || "") : String(el.value || "");
+            }
+
             function parseOptionalAmount(val) {
                 const s = String(val ?? "").trim();
                 if (!s) return null;
@@ -3722,16 +3810,14 @@
             }
 
             function getCurrentFilterSnapshot() {
-                const minEl = document.getElementById("txMinAmountInput");
-                const maxEl = document.getElementById("txMaxAmountInput");
                 return {
                     q: document.getElementById("txSearchInput").value.trim(),
                     status: document.getElementById("txStatusFilter").value,
                     cat: document.getElementById("txCategoryFilter").value,
                     pay: document.getElementById("txPaymentFilter").value,
                     tag: (document.getElementById("txTagFilter") || {}).value || "all",
-                    minAmt: minEl ? minEl.value.trim() : "",
-                    maxAmt: maxEl ? maxEl.value.trim() : ""
+                    minAmt: getAmountFilterRaw("txMinAmountInput").trim(),
+                    maxAmt: getAmountFilterRaw("txMaxAmountInput").trim()
                 };
             }
 
@@ -3777,8 +3863,16 @@
                         document.getElementById("txCategoryFilter").value = f.cat || "all";
                         document.getElementById("txPaymentFilter").value = f.pay || "all";
                         if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = f.tag || "all";
-                        if (document.getElementById("txMinAmountInput")) document.getElementById("txMinAmountInput").value = f.minAmt || "";
-                        if (document.getElementById("txMaxAmountInput")) document.getElementById("txMaxAmountInput").value = f.maxAmt || "";
+                        if (document.getElementById("txMinAmountInput")) {
+                            const mn = document.getElementById("txMinAmountInput");
+                            mn.dataset.rawValue = f.minAmt || "";
+                            mn.value = state.hideAmounts ? (f.minAmt ? "•••" : "") : (f.minAmt || "");
+                        }
+                        if (document.getElementById("txMaxAmountInput")) {
+                            const mx = document.getElementById("txMaxAmountInput");
+                            mx.dataset.rawValue = f.maxAmt || "";
+                            mx.value = state.hideAmounts ? (f.maxAmt ? "•••" : "") : (f.maxAmt || "");
+                        }
                         state.visibleLimit = PAGE_STEP;
                         const all = getClassified();
                         renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
@@ -3813,7 +3907,12 @@
                 const sameBtn = document.getElementById("txSelectSameMerchantBtn");
                 if (sameBtn) sameBtn.disabled = state.txSelectedIds.size === 0;
                 const applyBtn = document.getElementById("txBulkApplyBtn");
-                if (applyBtn) applyBtn.disabled = state.txSelectedIds.size === 0;
+                if (applyBtn) {
+                    applyBtn.disabled = state.txSelectedIds.size === 0;
+                    applyBtn.textContent = state.txSelectedIds.size > 0 ? `${state.txSelectedIds.size}건 변경` : "일괄 변경";
+                }
+                const errBox = document.getElementById("txBulkErrorBox");
+                if (errBox && !state.txSelectMode) { errBox.hidden = true; errBox.textContent = ""; }
 
                 const catSel = document.getElementById("txBulkCatSelect");
                 if (catSel && catSel.options.length === 0) {
@@ -3844,10 +3943,8 @@
                 const cat = document.getElementById("txCategoryFilter");
                 const pay = document.getElementById("txPaymentFilter");
                 const tag = document.getElementById("txTagFilter");
-                const minEl = document.getElementById("txMinAmountInput");
-                const maxEl = document.getElementById("txMaxAmountInput");
-                const minV = minEl ? parseOptionalAmount(minEl.value) : null;
-                const maxV = maxEl ? parseOptionalAmount(maxEl.value) : null;
+                const minV = parseOptionalAmount(getAmountFilterRaw("txMinAmountInput"));
+                const maxV = parseOptionalAmount(getAmountFilterRaw("txMaxAmountInput"));
                 const q = document.getElementById("txSearchInput").value.trim();
 
                 const chips = [];
@@ -3890,8 +3987,14 @@
                         }
                         if (k === "pay") document.getElementById("txPaymentFilter").value = "all";
                         if (k === "tag" && document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
-                        if (k === "minAmt" && document.getElementById("txMinAmountInput")) document.getElementById("txMinAmountInput").value = "";
-                        if (k === "maxAmt" && document.getElementById("txMaxAmountInput")) document.getElementById("txMaxAmountInput").value = "";
+                        if (k === "minAmt" && document.getElementById("txMinAmountInput")) {
+                            const mn = document.getElementById("txMinAmountInput");
+                            mn.value = ""; delete mn.dataset.rawValue;
+                        }
+                        if (k === "maxAmt" && document.getElementById("txMaxAmountInput")) {
+                            const mx = document.getElementById("txMaxAmountInput");
+                            mx.value = ""; delete mx.dataset.rawValue;
+                        }
                         state.visibleLimit = PAGE_STEP;
                         const all = getClassified();
                         renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
@@ -3905,8 +4008,14 @@
                         document.getElementById("txCategoryFilter").value = "all";
                         document.getElementById("txPaymentFilter").value = "all";
                         if (document.getElementById("txTagFilter")) document.getElementById("txTagFilter").value = "all";
-                        if (document.getElementById("txMinAmountInput")) document.getElementById("txMinAmountInput").value = "";
-                        if (document.getElementById("txMaxAmountInput")) document.getElementById("txMaxAmountInput").value = "";
+                        if (document.getElementById("txMinAmountInput")) {
+                            const mn = document.getElementById("txMinAmountInput");
+                            mn.value = ""; delete mn.dataset.rawValue;
+                        }
+                        if (document.getElementById("txMaxAmountInput")) {
+                            const mx = document.getElementById("txMaxAmountInput");
+                            mx.value = ""; delete mx.dataset.rawValue;
+                        }
                         state.txViewMode = "flat";
                         state.txOpenGroups.clear();
                         state.visibleLimit = PAGE_STEP;
@@ -3917,8 +4026,20 @@
             }
 
             function bindTxRowClicks(root) {
+                root.querySelectorAll("[data-tx-check]").forEach((cb) => {
+                    cb.addEventListener("click", (e) => e.stopPropagation());
+                    cb.addEventListener("change", (e) => {
+                        e.stopPropagation();
+                        const id = cb.getAttribute("data-tx-check");
+                        if (cb.checked) state.txSelectedIds.add(id);
+                        else state.txSelectedIds.delete(id);
+                        const all = getClassified();
+                        renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
+                    });
+                });
                 root.querySelectorAll("[data-tx-id]").forEach((el) => {
-                    const handler = () => {
+                    const handler = (e) => {
+                        if (e && e.target && e.target.closest("[data-tx-check]")) return;
                         if (Date.now() < txDragSuppressClickUntil) return;
                         const id = el.getAttribute("data-tx-id");
                         if (state.txSelectMode) {
@@ -4018,6 +4139,8 @@
                 state.txOpenGroups.add(targetGroup);
                 state.bulkUndoSnapshot = null;
                 state.subgroupUndoSnapshot = { txId, prevSub, txName, targetGroup };
+                state.swipeUndoSnapshot = null;
+                scheduleUndoAutoHide();
                 saveState();
                 renderAll();
             }
@@ -4277,8 +4400,8 @@
                 const catFilter = document.getElementById("txCategoryFilter").value;
                 const payFilter = document.getElementById("txPaymentFilter").value;
                 const tagFilter = (document.getElementById("txTagFilter") || {}).value || "all";
-                const minAmt = parseOptionalAmount((document.getElementById("txMinAmountInput") || {}).value);
-                const maxAmt = parseOptionalAmount((document.getElementById("txMaxAmountInput") || {}).value);
+                const minAmt = parseOptionalAmount(getAmountFilterRaw("txMinAmountInput"));
+                const maxAmt = parseOptionalAmount(getAmountFilterRaw("txMaxAmountInput"));
 
                 renderTxActiveChips();
                 renderTxTagSummary(scopeRows);
@@ -4493,6 +4616,7 @@
                                 prevOverride: Object.prototype.hasOwnProperty.call(state.overrides, txId) ? state.overrides[txId] : undefined,
                                 message: `'${rawTx.내용}'에 #${tag} 태그를 ${has ? "뗐어요" : "붙였어요"}`
                             };
+                            scheduleUndoAutoHide();
                         }
                         saveState();
                         dlg.close();
@@ -4570,6 +4694,7 @@
                                     prevOverride: Object.prototype.hasOwnProperty.call(state.overrides, txId) ? state.overrides[txId] : undefined,
                                     message: `'${rawTx.내용}' 거래를 제외 처리했어요`
                                 };
+                                scheduleUndoAutoHide();
                                 rawTx.확인완료 = true;
                                 rawTx.수동분류 = true;
                                 state.overrides[txId] = "내부이동제외";
@@ -5101,10 +5226,11 @@
                     const shortM = d.m.slice(2).replace("-", ".");
                     let bodyHtml = "";
                     if (!d.rec) {
-                        // 스냅샷이 없는 달은 빈 점선 슬롯으로 표시해 억지로 잇지 않음
+                        // 스냅샷이 없는 달은 빈 점선 슬롯과 '없음' 라벨로 표시해 오류와 구분
                         const boxH = 26;
                         const boxY = Math.min(padT + chartH - boxH - 4, Math.max(padT + 4, zeroY - boxH / 2));
-                        bodyHtml = `<rect x="${cx - bw / 2}" y="${boxY}" width="${bw}" height="${boxH}" rx="4" fill="none" stroke="${cLbl}" stroke-dasharray="3,3" opacity="0.45"/>`;
+                        bodyHtml = `<rect x="${cx - bw / 2}" y="${boxY}" width="${bw}" height="${boxH}" rx="4" fill="none" stroke="${cLbl}" stroke-dasharray="3,3" opacity="0.55"/>
+                                    <text x="${cx}" y="${boxY + boxH / 2 + 3.5}" text-anchor="middle" font-size="9.5" fill="${cLbl}" opacity="0.8">없음</text>`;
                     } else {
                         const val = Number(d.rec.netWorth) || 0;
                         const topY = val >= 0 ? yPos(val) : zeroY;
@@ -5791,7 +5917,10 @@
                 if (txTagSel) txTagSel.addEventListener("change", refilter);
                 ["txMinAmountInput", "txMaxAmountInput"].forEach((id) => {
                     const inp = document.getElementById(id);
-                    if (inp) inp.addEventListener("input", refilter);
+                    if (inp) inp.addEventListener("input", () => {
+                        if (!state.hideAmounts) inp.dataset.rawValue = inp.value;
+                        refilter();
+                    });
                 });
 
                 // 기능 3: 새 목적 태그 추가 및 현재 거래에 부착
@@ -6270,32 +6399,63 @@
                     renderTxTable(state.selectedMonth === "all" ? all : all.filter((r) => r.월 === state.selectedMonth));
                 });
                 document.getElementById("txBulkApplyBtn").addEventListener("click", () => {
+                    const errBox = document.getElementById("txBulkErrorBox");
+                    const showBulkErr = (msg) => {
+                        if (!errBox) return;
+                        errBox.textContent = msg;
+                        errBox.hidden = !msg;
+                    };
+                    showBulkErr("");
                     const targetIds = Array.from(state.txSelectedIds);
-                    if (!targetIds.length) return;
+                    if (!targetIds.length) {
+                        showBulkErr("먼저 변경할 거래를 하나 이상 선택해 주세요.");
+                        return;
+                    }
                     const hasLocked = targetIds.some((id) => {
                         const t = state.transactions.find((x) => x.거래ID === id);
                         return t && isMonthClosed(t.날짜.slice(0, 7));
                     });
                     if (hasLocked) {
-                        alert("마감된 달의 거래가 포함되어 있어 일괄 변경할 수 없어요. 먼저 마감을 해제해 주세요.");
+                        showBulkErr("마감된 달의 거래가 포함되어 있어 변경할 수 없어요. 먼저 마감을 해제해 주세요.");
                         return;
                     }
                     const targetCat = document.getElementById("txBulkCatSelect").value;
-                    if (!confirm(`선택한 ${targetIds.length}건의 카테고리를 '${targetCat}'으로 바꿀까요?`)) return;
-                    const items = [];
-                    for (const id of targetIds) {
-                        const tx = state.transactions.find((t) => t.거래ID === id);
-                        if (!tx) continue;
-                        items.push({ txId: id, prevCat: tx.대분류, prevManual: tx.수동분류 === true });
-                        tx.대분류 = targetCat;
-                        tx.수동분류 = true;
+                    if (!targetCat) {
+                        showBulkErr("바꿀 카테고리를 선택해 주세요.");
+                        return;
                     }
-                    state.bulkUndoSnapshot = { targetCat, items };
-                    state.txSelectedIds.clear();
-                    state.txSelectMode = false;
-                    saveState();
-                    renderAll();
+                    try {
+                        const items = [];
+                        for (const id of targetIds) {
+                            const tx = state.transactions.find((t) => t.거래ID === id);
+                            if (!tx) continue;
+                            items.push({ txId: id, prevCat: tx.대분류, prevManual: tx.수동분류 === true });
+                            tx.대분류 = targetCat;
+                            tx.수동분류 = true;
+                        }
+                        if (!items.length) {
+                            showBulkErr("선택한 거래를 찾지 못했어요. 목록을 새로고침한 뒤 다시 시도해 주세요.");
+                            return;
+                        }
+                        clearUndoSnapshots();
+                        state.bulkUndoSnapshot = { targetCat, items };
+                        scheduleUndoAutoHide();
+                        state.txSelectedIds.clear();
+                        state.txSelectMode = false;
+                        saveState();
+                        renderAll();
+                    } catch (err) {
+                        showBulkErr(`일괄 변경에 실패했어요: ${(err && err.message) || err}`);
+                    }
                 });
+                const undoCloseBtn = document.getElementById("txBulkUndoCloseBtn");
+                if (undoCloseBtn) {
+                    undoCloseBtn.addEventListener("click", () => {
+                        clearUndoSnapshots();
+                        const bar = document.getElementById("txBulkUndoBar");
+                        if (bar) bar.hidden = true;
+                    });
+                }
                 document.getElementById("monthLockBtn").addEventListener("click", () => {
                     const ym = state.selectedMonth;
                     if (!ym || ym === "all") return;
