@@ -5197,12 +5197,23 @@
                     if (!state.overrides.__netWorthHistory || typeof state.overrides.__netWorthHistory !== "object") {
                         state.overrides.__netWorthHistory = {};
                     }
-                    state.overrides.__netWorthHistory[snapMonth] = {
+                    const nextRec = {
                         netWorth: Math.round(netWorth),
                         assets: Math.round(totalAssets),
                         debt: Math.round(debtTotal),
                         updatedAt: rawDate
                     };
+                    const prevRec = state.overrides.__netWorthHistory[snapMonth];
+                    const isChanged = !prevRec
+                        || prevRec.netWorth !== nextRec.netWorth
+                        || prevRec.assets !== nextRec.assets
+                        || prevRec.debt !== nextRec.debt
+                        || prevRec.updatedAt !== nextRec.updatedAt;
+                    if (isChanged) {
+                        state.overrides.__netWorthHistory[snapMonth] = nextRec;
+                        // 신규 스냅샷이나 값 변경 시에만 저장해 중복 동기화를 방지
+                        if (!IS_DEMO && currentUser) saveState();
+                    }
                 }
                 const wrap = document.getElementById("netWorthChartWrap");
                 const detail = document.getElementById("netWorthChartDetail");
@@ -6144,6 +6155,7 @@
                         prevTransactions: state.transactions.slice(),
                         prevStatus: state.status,
                         prevUpdatedAt: state.updatedAt,
+                        prevNetWorthHistory: JSON.parse(JSON.stringify(getNetWorthHistory())),
                         summary
                     };
                     applyAllRulesToRows(summary.newRows, true);
@@ -6153,10 +6165,11 @@
                     }
                     const now = new Date();
                     state.updatedAt = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`;
-                    saveState();
                     pendingUpload = null;
                     document.getElementById("uploadPreviewBox").classList.add("hidden");
+                    // 렌더 시 새 월 순자산 이력을 먼저 기록한 뒤 저장해 누락을 방지
                     renderAll();
+                    saveState();
 
                     const fb = document.getElementById("uploadFeedback");
                     fb.className = "rounded-xl p-4 border app-border app-subtle space-y-3";
@@ -6191,9 +6204,10 @@
                         state.transactions = lastUploadSnapshot.prevTransactions;
                         state.status = lastUploadSnapshot.prevStatus;
                         state.updatedAt = lastUploadSnapshot.prevUpdatedAt;
+                        state.overrides.__netWorthHistory = lastUploadSnapshot.prevNetWorthHistory || {};
                         lastUploadSnapshot = null;
-                        saveState();
                         renderAll();
+                        saveState();
                         fb.className = "rounded-xl p-4 text-[13.5px] badge-neutral font-medium";
                         fb.textContent = "방금 올린 업로드를 되돌려 이전 상태로 복구했어요.";
                     });
