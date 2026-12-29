@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /tracker/demo.html
+Disallow: /demo.html
+Disallow: /tracker/demo-data.js
+Disallow: /demo-data.js
+Disallow: /tracker/ledger.html
+Disallow: /ledger.html
