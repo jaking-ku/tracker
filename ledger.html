@@ -741,7 +741,7 @@
 
                     <!-- 2x2 콤팩트 요약 카드 (데스크톱 4열) -->
                     <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                        <div class="app-card p-4 min-w-0">
+                        <div id="kpiIncomeCard" class="app-card p-4 min-w-0 cursor-pointer app-row-hover transition">
                             <div class="flex items-center gap-1.5">
                                 <p class="text-[13px] font-medium t-subtle truncate">수입</p>
                                 <button type="button" class="help-tip-btn shrink-0" data-term="income" aria-label="실질 수입 설명">?</button>
@@ -782,6 +782,20 @@
                             <input type="checkbox" id="toggleIncludeCoupang" checked class="app-check w-[18px] h-[18px]">
                             <span id="coupangToggleLabel">쿠팡 계좌이체 소비 복구</span>
                         </label>
+                    </div>
+
+                    <!-- 수입 계산내역 카드 (실질 수입 산출 근거 및 항목별 확인·보정) -->
+                    <div id="incomeBreakdownCard" class="app-card p-4 sm:p-6 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <h2 class="text-[17px] font-bold t-ink">수입 계산내역</h2>
+                                <p id="incomeBreakdownTotal" class="text-[12.5px] t-subtle tabular-nums mt-0.5">0원</p>
+                            </div>
+                            <button type="button" data-expand-list="incomes" class="text-[13px] font-medium t-subtle hover:t-ink min-h-[36px] px-2 whitespace-nowrap hidden shrink-0">전체 보기 ›</button>
+                        </div>
+                        <div id="incomeFormulaNote" class="app-subtle border app-border px-3.5 py-2.5 text-[12.5px] t-muted leading-relaxed tabular-nums"></div>
+                        <div id="incomeCatChips" class="flex flex-wrap gap-1.5"></div>
+                        <div id="incomeItemsWrap" class="app-divider -mx-4 sm:-mx-6"></div>
                     </div>
 
                     <!-- 카테고리 순위 (많이 쓴 곳: 상위 5개 + 전체 보기) -->
@@ -2643,6 +2657,7 @@
                 renderBudgetTracker(curSum);
                 renderInsights(curSum, prevSum, prevMonth, scopeRows, allClassified, monthCount);
                 renderMonthlyChart(allClassified, months);
+                renderIncomeBreakdown(scopeRows, curSum, isAllMonths, monthCount);
                 renderCategoryBars(curSum);
                 renderPaymentBars(curSum);
                 renderRecurring(allClassified);
@@ -3180,6 +3195,75 @@
                 btn.classList.remove("hidden");
                 const expanded = state.expandedLists.has(key);
                 btn.textContent = expanded ? "접기" : `전체 보기 (${totalCount}) ›`;
+            }
+
+            // 홈 소비패턴: 실질 수입 산출 근거 및 항목별 계산내역 카드
+            function renderIncomeBreakdown(scopeRows, curSum, isAllMonths, monthCount) {
+                const totalEl = document.getElementById("incomeBreakdownTotal");
+                const formulaEl = document.getElementById("incomeFormulaNote");
+                const chipsEl = document.getElementById("incomeCatChips");
+                const wrapEl = document.getElementById("incomeItemsWrap");
+                if (!totalEl || !formulaEl || !chipsEl || !wrapEl) return;
+
+                const incRows = scopeRows
+                    .filter((r) => r.정제구분 === "실질수입")
+                    .sort((a, b) => (Number(b.금액) - Number(a.금액)) || b.날짜.localeCompare(a.날짜));
+                const transferInRows = scopeRows.filter((r) => r.정제구분 === "정산기타입금");
+                const excludedIncAmt = curSum.rawInc - curSum.realInc;
+
+                totalEl.textContent = isAllMonths
+                    ? `합계 ${fmtWon(curSum.realInc)} · ${incRows.length}건 · 월평균 ${fmtWon(curSum.realInc / Math.max(1, monthCount))}`
+                    : `합계 ${fmtWon(curSum.realInc)} · ${incRows.length}건`;
+
+                let formulaHtml = `원본 수입 ${fmtWon(curSum.rawInc)} − 제외 ${fmtWon(excludedIncAmt)} = <strong class="t-pos font-semibold">${fmtWon(curSum.realInc)}</strong>`;
+                if (transferInRows.length > 0 && curSum.transferIn > 0) {
+                    formulaHtml += `<br><span class="text-[11.5px] t-subtle">참고: 타인 이체 입금(정산기타입금) ${transferInRows.length}건 · ${fmtWon(curSum.transferIn)}은 수입에서 제외됨</span>`;
+                }
+                formulaEl.innerHTML = formulaHtml;
+
+                const catMap = new Map();
+                for (const r of incRows) {
+                    const c = r.실효대분류 || "기타";
+                    catMap.set(c, (catMap.get(c) || 0) + Number(r.금액 || 0));
+                }
+                const catEntries = Array.from(catMap.entries()).sort((a, b) => b[1] - a[1]);
+                if (!catEntries.length) {
+                    chipsEl.hidden = true;
+                    chipsEl.innerHTML = "";
+                } else {
+                    chipsEl.hidden = false;
+                    chipsEl.innerHTML = catEntries.map(([c, v]) =>
+                        `<span class="badge-neutral px-2.5 py-1 rounded-full text-[12px] font-medium tabular-nums">${esc(c)} · ${fmtWon(v)}</span>`
+                    ).join("");
+                }
+
+                syncExpandBtn("incomes", incRows.length);
+                if (!incRows.length) {
+                    wrapEl.innerHTML = `<p class="text-[13.5px] t-subtle py-6 text-center px-4">집계된 실질 수입이 없습니다.</p>`;
+                    return;
+                }
+                const list = state.expandedLists.has("incomes") ? incRows : incRows.slice(0, 5);
+                wrapEl.innerHTML = list.map((r) => {
+                    const meta = [fmtDateDot(r.날짜), r.실효대분류 || "기타", r.결제수단].filter(Boolean).join(" · ");
+                    return `
+                        <button type="button" data-inc-tx-id="${esc(r.거래ID)}" class="w-full px-4 sm:px-6 py-3 flex items-center justify-between gap-3 text-left app-row-hover transition">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-[14px] font-semibold t-ink leading-snug line-clamp-2">${esc(r.내용 || "(내용 없음)")}</p>
+                                <p class="text-[12px] t-subtle mt-0.5 truncate">${esc(meta)}</p>
+                            </div>
+                            <div class="shrink-0 flex items-center gap-1">
+                                <span class="text-[14px] sm:text-[14.5px] font-bold t-pos tabular-nums whitespace-nowrap">${fmtWon(r.금액, true)}</span>
+                                <span class="material-symbols-outlined text-[18px] t-tertiary">chevron_right</span>
+                            </div>
+                        </button>`;
+                }).join("");
+
+                wrapEl.querySelectorAll("[data-inc-tx-id]").forEach((btn) => {
+                    btn.addEventListener("click", () => {
+                        const txId = btn.getAttribute("data-inc-tx-id");
+                        if (txId) openTxModal(txId);
+                    });
+                });
             }
 
             function renderCategoryBars(curSum) {
@@ -5614,6 +5698,16 @@
                         renderAll();
                     });
                 });
+
+                // 수입 KPI 카드 클릭 -> 수입 계산내역 카드로 이동 (? 도움말 버튼 제외)
+                const kpiIncCard = document.getElementById("kpiIncomeCard");
+                if (kpiIncCard) {
+                    kpiIncCard.addEventListener("click", (e) => {
+                        if (e.target.closest(".help-tip-btn")) return;
+                        const target = document.getElementById("incomeBreakdownCard");
+                        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+                    });
+                }
 
                 // 거래 내역 1줄 요약 띠 클릭 -> 홈 이동
                 document.getElementById("txCompactSummaryBar").addEventListener("click", () => switchTab("tabBtnOverview"));
