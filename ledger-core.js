@@ -45,7 +45,9 @@ export function normalizeTimeStr(val) {
     }
     if (typeof val === "number" && Number.isFinite(val)) {
         const frac = ((val % 1) + 1) % 1;
-        const totalMin = Math.round(frac * 24 * 60) % (24 * 60);
+        // 초 단위로 반올림 후 분 내림해 Python [:5](초 버림) 및 레거시 시간과 100% 일치시킴
+        const totalSec = Math.round(frac * 86400) % 86400;
+        const totalMin = Math.floor(totalSec / 60);
         return `${String(Math.floor(totalMin / 60)).padStart(2, "0")}:${String(totalMin % 60).padStart(2, "0")}`;
     }
     const s = String(val).trim();
@@ -625,13 +627,47 @@ export function parseXlsxBuffer(arrayBuffer, xlsxLib) {
     return { parsedTxs, newStatus, sheetNames: wb.SheetNames };
 }
 
+// 레거시 HH:MM:SS 거래ID와 신규 HH:MM 거래ID를 동일 기준으로 비교하기 위한 정규화 호환 키 목록
+function buildCanonicalKeySet(rows) {
+    const counter = new Map();
+    const keys = new Set();
+    for (const r of rows) {
+        const d = normalizeDateStr(r.날짜);
+        const t = String(normalizeTimeStr(r.시간) || "").slice(0, 5);
+        const tp = String(r.타입 ?? "").trim();
+        const amt = parseAmount(r.금액);
+        const desc = String(r.내용 ?? "").trim();
+        const pay = String(r.결제수단 ?? "").trim();
+        const base = `${d}|${t}|${tp}|${amt}|${desc}|${pay}`;
+        const occ = (counter.get(base) || 0) + 1;
+        counter.set(base, occ);
+        keys.add(`${base}|${occ}`);
+    }
+    return keys;
+}
+
 // 수동 업로드와 메일 자동 수신이 공유하는 사전 점검 요약 계산
 export function inspectUploadRows(parsedTxs, existingTxs, overrides = {}, includeCoupang = true, closedMonths = []) {
     const safeExisting = Array.isArray(existingTxs) ? existingTxs : [];
     const safeParsed = Array.isArray(parsedTxs) ? parsedTxs : [];
     const existingIds = new Set(safeExisting.map((r) => r.거래ID));
+    const existingCanonical = buildCanonicalKeySet(safeExisting);
     const existingLoose = new Set(safeExisting.map((r) => `${r.날짜}|${r.금액}|${r.내용}`));
-    const newRows = safeParsed.filter((r) => !existingIds.has(r.거래ID));
+    const parsedCounter = new Map();
+    const newRows = safeParsed.filter((r) => {
+        const d = normalizeDateStr(r.날짜);
+        const t = String(normalizeTimeStr(r.시간) || "").slice(0, 5);
+        const tp = String(r.타입 ?? "").trim();
+        const amt = parseAmount(r.금액);
+        const desc = String(r.내용 ?? "").trim();
+        const pay = String(r.결제수단 ?? "").trim();
+        const base = `${d}|${t}|${tp}|${amt}|${desc}|${pay}`;
+        const occ = (parsedCounter.get(base) || 0) + 1;
+        parsedCounter.set(base, occ);
+        const canonKey = `${base}|${occ}`;
+        if (existingIds.has(r.거래ID) || existingCanonical.has(canonKey)) return false;
+        return true;
+    });
     const dupCount = safeParsed.length - newRows.length;
     const looseDupCount = newRows.filter((r) => existingLoose.has(`${r.날짜}|${r.금액}|${r.내용}`)).length;
     const dupSuspectTotal = dupCount + looseDupCount;
