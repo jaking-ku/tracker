@@ -5112,7 +5112,7 @@
                     btn.textContent = trackerSyncBusy ? "반영 중..." : "지금 입주 트래커에 반영";
                 }
                 if (trackerLastNotice) {
-                    statusEl.textContent = trackerLastNotice;
+                    statusEl.textContent = maskNoteAmounts(trackerLastNotice);
                     return;
                 }
                 if (meta.lastSyncedMonth) {
