@@ -692,3 +692,100 @@ export function inspectUploadRows(parsedTxs, existingTxs, overrides = {}, includ
         monthsFound
     };
 }
+
+// 입주 자금 트래커 연월 문자열 안전 추출 (index.html과 동일한 KST +9h 보정)
+export function getSafeTrackerMonth(m) {
+    if (!m) return "";
+    if (typeof m === "string" && m.includes("T")) {
+        const d = new Date(m);
+        if (!Number.isNaN(d.getTime())) {
+            const kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
+            return `${kst.getUTCFullYear()}-${String(kst.getUTCMonth() + 1).padStart(2, "0")}`;
+        }
+    }
+    const s = String(m).trim();
+    const match = s.match(/^(\d{4})[.\-/](\d{1,2})/);
+    if (match) return `${match[1]}-${match[2].padStart(2, "0")}`;
+    return s.slice(0, 7);
+}
+
+function trackerMonthDiff(m1, m2) {
+    const [y1, mo1] = String(m1).split("-").map(Number);
+    const [y2, mo2] = String(m2).split("-").map(Number);
+    return (y2 - y1) * 12 + (mo2 - mo1);
+}
+
+function trackerAddMonths(mStr, n) {
+    const [y, mo] = String(mStr).split("-").map(Number);
+    const d = new Date(y, mo - 1 + n, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+// 가계부 금융 총자산 → 입주 자금 트래커 '자원' 월말 스냅샷 동기화 계획 생성 (멱등 · 예인 기록 보존)
+export function buildTrackerSyncPlan({ baseJawon = 0, records = [], targetMonth, targetAsset = 0 }) {
+    const ym = getSafeTrackerMonth(targetMonth);
+    if (!/^\d{4}-\d{2}$/.test(ym)) {
+        throw new Error("올바른 기준 연월(YYYY-MM)을 찾지 못했어요.");
+    }
+    const safeTarget = Math.round(Number(targetAsset) || 0);
+    const safeBase = Math.round(Number(baseJawon) || 0);
+    const safeRecords = Array.isArray(records) ? records : [];
+    const syncTag = `[가계부 ${ym.replace("-", ".")}]`;
+
+    // 같은 기준월의 기존 가계부 자동 연동 기록만 제거해 재동기화 중복 적재를 원천 방지
+    const kept = safeRecords.filter((r) => {
+        if (!r || r.person !== "자원") return true;
+        const memo = String(r.memo || "");
+        return !memo.includes(syncTag);
+    });
+
+    const jawonKept = kept.filter((r) => r && r.person === "자원");
+    const prevAsset = safeBase + jawonKept.reduce((s, r) => s + (parseInt(r.amount, 10) || 0), 0);
+    const months = jawonKept
+        .map((r) => getSafeTrackerMonth(r.month))
+        .filter((m) => /^\d{4}-\d{2}$/.test(m))
+        .sort();
+    const latestMonth = months.length ? months[months.length - 1] : null;
+
+    const rawGap = latestMonth ? trackerMonthDiff(latestMonth, ym) : 1;
+    const gap = rawGap > 1 ? rawGap : 1;
+    const totalDiff = safeTarget - prevAsset;
+    const added = [];
+    const nowId = Date.now();
+
+    if (gap <= 1) {
+        added.push({
+            id: nowId,
+            month: ym,
+            amount: totalDiff,
+            person: "자원",
+            memo: `${totalDiff >= 0 ? "월간 자산 저축" : "월간 자산 감소"} ${syncTag}`
+        });
+    } else {
+        const avgDiff = Math.round(totalDiff / gap);
+        let accumulated = 0;
+        for (let step = 1; step <= gap; step++) {
+            const monthItem = trackerAddMonths(latestMonth, step);
+            const isLast = step === gap;
+            const stepAmount = isLast ? (totalDiff - accumulated) : avgDiff;
+            accumulated += stepAmount;
+            added.push({
+                id: nowId + step,
+                month: monthItem,
+                amount: stepAmount,
+                person: "자원",
+                memo: `${gap}개월 평균 ${totalDiff >= 0 ? "저축" : "변동"} (${step}/${gap}) ${syncTag}`
+            });
+        }
+    }
+
+    return {
+        nextRecords: [...kept, ...added],
+        prevAsset,
+        targetAsset: safeTarget,
+        totalDiff,
+        gap,
+        targetMonth: ym,
+        addedCount: added.length
+    };
+}

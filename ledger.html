@@ -1104,6 +1104,24 @@
                         </div>
                     </div>
 
+                    <!-- 입주 자금 트래커 단방향 자동 연동 바 (자원 현재 자산 ← 금융 총자산) -->
+                    <div id="trackerSyncCard" class="app-card p-4 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="min-w-0 flex-1">
+                                <p class="text-[13.5px] font-semibold t-ink">입주 자금 트래커 연동</p>
+                                <p id="trackerSyncStatus" class="text-[12px] t-subtle mt-0.5 tabular-nums leading-snug">월말 파일 반영 시 자원 현재 자산에 자동 연동됩니다</p>
+                            </div>
+                            <button type="button" id="syncToTrackerBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold whitespace-nowrap shrink-0">지금 입주 트래커에 반영</button>
+                        </div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t app-border text-[12px]">
+                            <label class="inline-flex items-center gap-2 min-h-[32px] cursor-pointer select-none t-muted">
+                                <input type="checkbox" id="trackerAutoSyncCheck" checked class="app-check w-[16px] h-[16px]">
+                                <span>월말 엑셀 반영 시 자동 연동</span>
+                            </label>
+                            <a href="./index.html" target="_blank" rel="noopener" class="t-accent font-medium whitespace-nowrap">트래커 열기 ›</a>
+                        </div>
+                    </div>
+
                     <!-- 기능 2(신규): 월별 순자산 추이 그래프 (기본 펼침 · 접기/펼치기 가능) -->
                     <details open id="netWorthChartCard" class="app-card overflow-hidden">
                         <summary class="px-4 sm:px-6 py-4 flex items-center justify-between gap-2 cursor-pointer select-none list-none">
@@ -2174,6 +2192,7 @@
                     ? window.buildDemoInboundUploads()
                     : [];
                 state.dismissedInboundIds = new Set();
+                trackerLastNotice = "";
                 pendingUpload = null;
                 clearUndoSnapshots();
                 if (isReset) {
@@ -5036,6 +5055,128 @@
                 }
             }
 
+            const TRACKER_GAS_URL = "https://script.google.com/macros/s/AKfycbzMnN0TuWoyh4ibVMftW0lG9vqxB3BgeCYBYy8xDS8vYQPGo-VXNlkT_EpE_JDQVKtd/exec";
+            let trackerSyncBusy = false;
+            let trackerLastNotice = "";
+
+            function calcActiveFinancialAssetsTotal(st) {
+                const hiddenMap = state.hiddenItems || {};
+                const isHidden = (k) => Boolean(hiddenMap[k]);
+                const allAssets = (st && st.assets) || [];
+                const allInvs = (st && st.investments) || [];
+                const hiddenInvNames = new Set(
+                    allInvs.filter((x) => isHidden(assetKey("inv", x.금융사, x.상품명))).map((x) => x.상품명)
+                );
+                const activeAssets = allAssets.filter((a) => {
+                    if (isHidden(assetKey("acc", a.분류, a.상품명))) return false;
+                    if (a.분류 === "투자성 자산" && hiddenInvNames.has(a.상품명)) return false;
+                    return true;
+                });
+                return {
+                    activeAssets,
+                    total: activeAssets.reduce((s, a) => s + (Number(a.금액) || 0), 0),
+                    investTotal: activeAssets.filter((a) => a.분류 === "투자성 자산").reduce((s, a) => s + (Number(a.금액) || 0), 0)
+                };
+            }
+
+            function getTrackerSyncMeta() {
+                const raw = state.overrides && state.overrides.__trackerSync;
+                if (!raw || typeof raw !== "object") {
+                    return { autoSync: true, lastSyncedAt: "", lastSyncedMonth: "", lastSyncedAsset: 0 };
+                }
+                return {
+                    autoSync: raw.autoSync !== false,
+                    lastSyncedAt: String(raw.lastSyncedAt || ""),
+                    lastSyncedMonth: String(raw.lastSyncedMonth || ""),
+                    lastSyncedAsset: Number(raw.lastSyncedAsset) || 0
+                };
+            }
+
+            function getAssetSnapshotMonth(st) {
+                const raw = st && st.customer && st.customer.기준일;
+                const ym = Core.getSafeTrackerMonth(raw);
+                if (/^\d{4}-\d{2}$/.test(ym)) return ym;
+                const months = getMonths();
+                return months.length ? months[months.length - 1] : "2026-12";
+            }
+
+            function renderTrackerSyncCard() {
+                const chk = document.getElementById("trackerAutoSyncCheck");
+                const statusEl = document.getElementById("trackerSyncStatus");
+                const btn = document.getElementById("syncToTrackerBtn");
+                if (!statusEl) return;
+                const meta = getTrackerSyncMeta();
+                if (chk) chk.checked = meta.autoSync;
+                if (btn) {
+                    btn.disabled = trackerSyncBusy;
+                    btn.textContent = trackerSyncBusy ? "반영 중..." : "지금 입주 트래커에 반영";
+                }
+                if (trackerLastNotice) {
+                    statusEl.textContent = trackerLastNotice;
+                    return;
+                }
+                if (meta.lastSyncedMonth) {
+                    statusEl.textContent = `최근 연동: ${meta.lastSyncedMonth.replace("-", ".")} · ${fmtWon(meta.lastSyncedAsset)}${meta.lastSyncedAt ? ` (${meta.lastSyncedAt})` : ""}`;
+                } else {
+                    statusEl.textContent = "월말 파일 반영 시 자원 현재 자산에 자동 연동됩니다";
+                }
+            }
+
+            async function syncFinancialAssetToTracker(isAuto = false) {
+                if (!state.status || trackerSyncBusy) return;
+                const { total } = calcActiveFinancialAssetsTotal(state.status);
+                const targetMonth = getAssetSnapshotMonth(state.status);
+                if (IS_DEMO) {
+                    trackerLastNotice = `데모 모드에서는 실제 입주 트래커로 전송하지 않아요 (예상 반영: ${targetMonth.replace("-", ".")} · ${fmtWon(total)})`;
+                    renderTrackerSyncCard();
+                    return;
+                }
+                trackerSyncBusy = true;
+                trackerLastNotice = "입주 자금 트래커로 반영하는 중...";
+                renderTrackerSyncCard();
+                try {
+                    const getRes = await fetch(`${TRACKER_GAS_URL}?_t=${Date.now()}`);
+                    if (!getRes.ok) throw new Error(`조회 HTTP ${getRes.status}`);
+                    const trackerData = await getRes.json();
+                    const baseJawon = trackerData.baseJawon !== undefined ? trackerData.baseJawon : 1800000;
+                    const baseYein = trackerData.baseYein !== undefined ? trackerData.baseYein : 40000000;
+                    const curRecords = Array.isArray(trackerData.records) ? trackerData.records : [];
+
+                    const plan = Core.buildTrackerSyncPlan({
+                        baseJawon,
+                        records: curRecords,
+                        targetMonth,
+                        targetAsset: total
+                    });
+
+                    const postRes = await fetch(TRACKER_GAS_URL, {
+                        method: "POST",
+                        headers: { "Content-Type": "text/plain;charset=utf-8" },
+                        body: JSON.stringify({ baseJawon, baseYein, records: plan.nextRecords })
+                    });
+                    if (!postRes.ok) throw new Error(`저장 HTTP ${postRes.status}`);
+
+                    const now = new Date();
+                    const dateStr = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`;
+                    state.overrides.__trackerSync = {
+                        ...getTrackerSyncMeta(),
+                        lastSyncedAt: dateStr,
+                        lastSyncedMonth: targetMonth,
+                        lastSyncedAsset: total
+                    };
+                    saveState();
+                    trackerLastNotice = `연동 완료 · ${targetMonth.replace("-", ".")} 기준 ${fmtWon(total)}${plan.gap > 1 ? ` (${plan.gap}개월 평균 반영)` : ""}`;
+                } catch (err) {
+                    const msg = String((err && err.message) || "네트워크 오류");
+                    trackerLastNotice = isAuto
+                        ? `자동 연동에 실패했어요 (${msg}). 자산 탭에서 다시 눌러 주세요.`
+                        : `연동에 실패했어요: ${msg}`;
+                } finally {
+                    trackerSyncBusy = false;
+                    renderTrackerSyncCard();
+                }
+            }
+
             function renderAssets() {
                 const st = state.status;
                 if (!st) return;
@@ -5057,17 +5198,7 @@
                 const allInvs = st.investments || [];
                 const allIns = st.insurances || [];
 
-                const hiddenInvNames = new Set(
-                    allInvs.filter((x) => isHidden(assetKey("inv", x.금융사, x.상품명))).map((x) => x.상품명)
-                );
-
-                const activeAssets = allAssets.filter((a) => {
-                    if (isHidden(assetKey("acc", a.분류, a.상품명))) return false;
-                    if (a.분류 === "투자성 자산" && hiddenInvNames.has(a.상품명)) return false;
-                    return true;
-                });
-                const total = activeAssets.reduce((s, a) => s + (Number(a.금액) || 0), 0);
-                const investTotal = activeAssets.filter((a) => a.분류 === "투자성 자산").reduce((s, a) => s + (Number(a.금액) || 0), 0);
+                const { total, investTotal } = calcActiveFinancialAssetsTotal(st);
 
                 const activeLoans = allLoans.filter((x) => !isHidden(assetKey("loan", x.금융사, x.상품명)));
                 const debtTotal = activeLoans.reduce((s, x) => s + (Number(x.대출잔액) || 0), 0);
@@ -5102,6 +5233,7 @@
                 retEl.textContent = fmtPct(invRet, 2, true);
                 retEl.className = `text-[12px] font-semibold mt-1 truncate tabular-nums ${invRet >= 0 ? "t-pos" : "t-neg"}`;
 
+                renderTrackerSyncCard();
                 recordAndRenderNetWorthChart(st, total, debtTotal, netWorth);
 
                 const toggleBtnHtml = (key, hidden) => editMode ? `
@@ -5368,6 +5500,9 @@
                 renderAll();
                 saveState();
                 showUploadAppliedFeedback(summary);
+                if (summary.newStatus && Array.isArray(summary.newStatus.assets) && summary.newStatus.assets.length > 0 && getTrackerSyncMeta().autoSync) {
+                    syncFinancialAssetToTracker(true);
+                }
             }
 
             async function skipInboundUpload(id) {
@@ -5993,6 +6128,9 @@
                     renderAll();
                     saveState();
                     showUploadAppliedFeedback(summary);
+                    if (summary.newStatus && Array.isArray(summary.newStatus.assets) && summary.newStatus.assets.length > 0 && getTrackerSyncMeta().autoSync) {
+                        syncFinancialAssetToTracker(true);
+                    }
                 });
 
                 document.getElementById("cancelMergeBtn").addEventListener("click", () => {
@@ -6012,6 +6150,21 @@
                     saveState();
                     renderAssets();
                 });
+
+                const trackerAutoChk = document.getElementById("trackerAutoSyncCheck");
+                if (trackerAutoChk) {
+                    trackerAutoChk.addEventListener("change", (e) => {
+                        state.overrides.__trackerSync = {
+                            ...getTrackerSyncMeta(),
+                            autoSync: Boolean(e.target.checked)
+                        };
+                        saveState();
+                    });
+                }
+                const trackerSyncBtn = document.getElementById("syncToTrackerBtn");
+                if (trackerSyncBtn) {
+                    trackerSyncBtn.addEventListener("click", () => syncFinancialAssetToTracker(false));
+                }
 
                 document.getElementById("importJsonInput").addEventListener("change", async (e) => {
                     const f = e.target.files && e.target.files[0];
