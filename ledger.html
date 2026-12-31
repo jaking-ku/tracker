@@ -5489,15 +5489,22 @@
                 const row = (state.inboundUploads || []).find((x) => x.id === id && x.status === "pending");
                 if (!row || !row.payload) return;
                 const newRowsRaw = Array.isArray(row.payload.newRows) ? row.payload.newRows : [];
-                const newRows = assignTxIds(newRowsRaw);
+                const rechecked = Core.inspectUploadRows(
+                    assignTxIds(newRowsRaw),
+                    state.transactions,
+                    state.overrides,
+                    state.includeCoupang,
+                    getClosedMonths()
+                );
+                const newRows = rechecked.newRows;
                 const summary = {
                     fileName: row.file_name,
                     newRows,
-                    dupCount: Number(row.dup_count) || 0,
-                    looseDupCount: Number(row.loose_dup_count) || 0,
-                    dupSuspectTotal: (Number(row.dup_count) || 0) + (Number(row.loose_dup_count) || 0),
-                    unclassCount: Number(row.unclass_count) || 0,
-                    reviewCount: Number(row.review_count) || 0,
+                    dupCount: (Number(row.dup_count) || 0) + rechecked.dupCount,
+                    looseDupCount: rechecked.looseDupCount,
+                    dupSuspectTotal: (Number(row.dup_count) || 0) + rechecked.dupCount + rechecked.looseDupCount,
+                    unclassCount: rechecked.unclassCount,
+                    reviewCount: rechecked.reviewCount,
                     newStatus: row.payload.newStatus || null
                 };
                 lastUploadSnapshot = {
@@ -6140,10 +6147,26 @@
                         prevNetWorthHistory: JSON.parse(JSON.stringify(getNetWorthHistory())),
                         summary
                     };
-                    applyAllRulesToRows(summary.newRows, true);
-                    state.transactions = [...state.transactions, ...summary.newRows];
-                    if (summary.newStatus && summary.newStatus.assets.length > 0) {
-                        state.status = summary.newStatus;
+                    const rechecked = Core.inspectUploadRows(
+                        summary.newRows,
+                        state.transactions,
+                        state.overrides,
+                        state.includeCoupang,
+                        getClosedMonths()
+                    );
+                    const mergedSummary = {
+                        ...summary,
+                        newRows: rechecked.newRows,
+                        dupCount: (Number(summary.dupCount) || 0) + rechecked.dupCount,
+                        looseDupCount: rechecked.looseDupCount,
+                        dupSuspectTotal: (Number(summary.dupCount) || 0) + rechecked.dupCount + rechecked.looseDupCount,
+                        unclassCount: rechecked.unclassCount,
+                        reviewCount: rechecked.reviewCount
+                    };
+                    applyAllRulesToRows(mergedSummary.newRows, true);
+                    state.transactions = [...state.transactions, ...mergedSummary.newRows];
+                    if (mergedSummary.newStatus && mergedSummary.newStatus.assets.length > 0) {
+                        state.status = mergedSummary.newStatus;
                     }
                     const now = new Date();
                     state.updatedAt = `${now.getFullYear()}.${String(now.getMonth() + 1).padStart(2, "0")}.${String(now.getDate()).padStart(2, "0")}`;
@@ -6152,8 +6175,8 @@
                     // 렌더 시 새 월 순자산 이력을 먼저 기록한 뒤 저장해 누락을 방지
                     renderAll();
                     saveState();
-                    showUploadAppliedFeedback(summary);
-                    if (summary.newStatus && Array.isArray(summary.newStatus.assets) && summary.newStatus.assets.length > 0 && getTrackerSyncMeta().autoSync) {
+                    showUploadAppliedFeedback(mergedSummary);
+                    if (mergedSummary.newStatus && Array.isArray(mergedSummary.newStatus.assets) && mergedSummary.newStatus.assets.length > 0 && getTrackerSyncMeta().autoSync) {
                         syncFinancialAssetToTracker(true);
                     }
                 });

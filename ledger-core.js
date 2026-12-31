@@ -628,17 +628,31 @@ export function parseXlsxBuffer(arrayBuffer, xlsxLib) {
 }
 
 // 레거시 HH:MM:SS 거래ID와 신규 HH:MM 거래ID를 동일 기준으로 비교하기 위한 정규화 호환 키 목록
+function buildCanonicalKeyParts(r) {
+    const d = normalizeDateStr(r.날짜);
+    const t = String(normalizeTimeStr(r.시간) || "").slice(0, 5);
+    const tp = String(r.타입 ?? "").trim();
+    const amt = parseAmount(r.금액);
+    const desc = String(r.내용 ?? "").trim();
+    const pay = String(r.결제수단 ?? "").trim();
+    return { d, t, tp, amt, desc, pay, base: `${d}|${t}|${tp}|${amt}|${desc}|${pay}` };
+}
+
+function hhmmToMins(hhmm) {
+    const m = String(hhmm || "").match(/^(\d{2}):(\d{2})$/);
+    return m ? (Number(m[1]) * 60 + Number(m[2])) % 1440 : null;
+}
+
+function minsToHhmm(totalMin) {
+    const v = ((totalMin % 1440) + 1440) % 1440;
+    return `${String(Math.floor(v / 60)).padStart(2, "0")}:${String(v % 60).padStart(2, "0")}`;
+}
+
 function buildCanonicalKeySet(rows) {
     const counter = new Map();
     const keys = new Set();
     for (const r of rows) {
-        const d = normalizeDateStr(r.날짜);
-        const t = String(normalizeTimeStr(r.시간) || "").slice(0, 5);
-        const tp = String(r.타입 ?? "").trim();
-        const amt = parseAmount(r.금액);
-        const desc = String(r.내용 ?? "").trim();
-        const pay = String(r.결제수단 ?? "").trim();
-        const base = `${d}|${t}|${tp}|${amt}|${desc}|${pay}`;
+        const { base } = buildCanonicalKeyParts(r);
         const occ = (counter.get(base) || 0) + 1;
         counter.set(base, occ);
         keys.add(`${base}|${occ}`);
@@ -652,20 +666,42 @@ export function inspectUploadRows(parsedTxs, existingTxs, overrides = {}, includ
     const safeParsed = Array.isArray(parsedTxs) ? parsedTxs : [];
     const existingIds = new Set(safeExisting.map((r) => r.거래ID));
     const existingCanonical = buildCanonicalKeySet(safeExisting);
+    // 과거 +1분 반올림으로 저장된 기존 거래(prev_min = (new_min + 1) % 1440)를 1:1 소비 매칭으로 흡수
+    const legacyPlusOnePool = new Map();
+    for (const r of safeExisting) {
+        const p = buildCanonicalKeyParts(r);
+        legacyPlusOnePool.set(p.base, (legacyPlusOnePool.get(p.base) || 0) + 1);
+    }
     const existingLoose = new Set(safeExisting.map((r) => `${r.날짜}|${r.금액}|${r.내용}`));
     const parsedCounter = new Map();
-    const newRows = safeParsed.filter((r) => {
-        const d = normalizeDateStr(r.날짜);
-        const t = String(normalizeTimeStr(r.시간) || "").slice(0, 5);
-        const tp = String(r.타입 ?? "").trim();
-        const amt = parseAmount(r.금액);
-        const desc = String(r.내용 ?? "").trim();
-        const pay = String(r.결제수단 ?? "").trim();
-        const base = `${d}|${t}|${tp}|${amt}|${desc}|${pay}`;
-        const occ = (parsedCounter.get(base) || 0) + 1;
-        parsedCounter.set(base, occ);
-        const canonKey = `${base}|${occ}`;
-        if (existingIds.has(r.거래ID) || existingCanonical.has(canonKey)) return false;
+    const exactMatchedParsedBases = new Set();
+    // 1차로 정확 거래ID 및 0분 차이 정규화 키가 일치하는 기존 행의 소비량을 먼저 차감
+    const prePassFlags = safeParsed.map((r) => {
+        const p = buildCanonicalKeyParts(r);
+        const occ = (parsedCounter.get(p.base) || 0) + 1;
+        parsedCounter.set(p.base, occ);
+        const canonKey = `${p.base}|${occ}`;
+        if (existingIds.has(r.거래ID) || existingCanonical.has(canonKey)) {
+            const avail = legacyPlusOnePool.get(p.base) || 0;
+            if (avail > 0) legacyPlusOnePool.set(p.base, avail - 1);
+            exactMatchedParsedBases.add(p.base);
+            return true;
+        }
+        return false;
+    });
+    const newRows = safeParsed.filter((r, idx) => {
+        if (prePassFlags[idx]) return false;
+        const p = buildCanonicalKeyParts(r);
+        const mins = hhmmToMins(p.t);
+        if (mins !== null) {
+            const plusOneTime = minsToHhmm(mins + 1);
+            const plusOneBase = `${p.d}|${plusOneTime}|${p.tp}|${p.amt}|${p.desc}|${p.pay}`;
+            const avail = legacyPlusOnePool.get(plusOneBase) || 0;
+            if (avail > 0) {
+                legacyPlusOnePool.set(plusOneBase, avail - 1);
+                return false;
+            }
+        }
         return true;
     });
     const dupCount = safeParsed.length - newRows.length;
