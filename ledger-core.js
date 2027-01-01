@@ -74,7 +74,7 @@ export function assignTxIds(rows, xlsxLib = null) {
         const base = `${date}|${time}|${type}|${amount}|${desc}|${pay}`;
         const occ = (counter.get(base) || 0) + 1;
         counter.set(base, occ);
-        return {
+        const item = {
             거래ID: r.거래ID || `${base}|${occ}`,
             날짜: date,
             시간: time,
@@ -91,6 +91,12 @@ export function assignTxIds(rows, xlsxLib = null) {
             수동분류: r.수동분류 === true,
             규칙분류: r.규칙분류 === true
         };
+        if (r.실시간임시 === true) {
+            item.실시간임시 = true;
+            const appName = String(r.알림앱 ?? "").trim();
+            if (appName) item.알림앱 = appName;
+        }
+        return item;
     });
 }
 
@@ -664,15 +670,17 @@ function buildCanonicalKeySet(rows) {
 export function inspectUploadRows(parsedTxs, existingTxs, overrides = {}, includeCoupang = true, closedMonths = []) {
     const safeExisting = Array.isArray(existingTxs) ? existingTxs : [];
     const safeParsed = Array.isArray(parsedTxs) ? parsedTxs : [];
-    const existingIds = new Set(safeExisting.map((r) => r.거래ID));
-    const existingCanonical = buildCanonicalKeySet(safeExisting);
+    // 실시간 임시 거래는 공식 거래 중복 판정에서 제외해야 월말 파일이 정상 유입되어 교체 병합된다
+    const officialExisting = safeExisting.filter((r) => !r || r.실시간임시 !== true);
+    const existingIds = new Set(officialExisting.map((r) => r.거래ID));
+    const existingCanonical = buildCanonicalKeySet(officialExisting);
     // 과거 +1분 반올림으로 저장된 기존 거래(prev_min = (new_min + 1) % 1440)를 1:1 소비 매칭으로 흡수
     const legacyPlusOnePool = new Map();
-    for (const r of safeExisting) {
+    for (const r of officialExisting) {
         const p = buildCanonicalKeyParts(r);
         legacyPlusOnePool.set(p.base, (legacyPlusOnePool.get(p.base) || 0) + 1);
     }
-    const existingLoose = new Set(safeExisting.map((r) => `${r.날짜}|${r.금액}|${r.내용}`));
+    const existingLoose = new Set(officialExisting.map((r) => `${r.날짜}|${r.금액}|${r.내용}`));
     const parsedCounter = new Map();
     const exactMatchedParsedBases = new Set();
     // 1차로 정확 거래ID 및 0분 차이 정규화 키가 일치하는 기존 행의 소비량을 먼저 차감
@@ -715,6 +723,7 @@ export function inspectUploadRows(parsedTxs, existingTxs, overrides = {}, includ
     const simClassified = classifyAll(simRows, {}, includeCoupang);
     const unclassCount = simClassified.filter((r) => r.실효대분류 === "미분류").length;
     const reviewCount = simClassified.filter((r) => Boolean(getReviewReason(r))).length;
+    const realtimeReplacedCount = reconcileRealtimeWithOfficial(safeExisting, newRows, overrides, { dryRun: true }).replacedCount;
 
     return {
         newRows,
@@ -724,6 +733,7 @@ export function inspectUploadRows(parsedTxs, existingTxs, overrides = {}, includ
         unclassCount,
         reviewCount,
         ruleMatchedCnt,
+        realtimeReplacedCount,
         totalRows: safeParsed.length,
         monthsFound
     };
@@ -823,5 +833,439 @@ export function buildTrackerSyncPlan({ baseJawon = 0, records = [], targetMonth,
         gap,
         targetMonth: ym,
         addedCount: added.length
+    };
+}
+
+// ============================================================
+// iOS 27 5대 앱 결제 알림 실시간 파싱 · 이중 알림 차단 · 월말 교체 병합
+// ============================================================
+
+const RT_MAX_FIELD_LEN = 2000;
+const RT_MAX_AMOUNT = 500000000;
+
+function sanitizeRtText(val) {
+    return String(val ?? "")
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, RT_MAX_FIELD_LEN);
+}
+
+function getPaymentGroup(method) {
+    const m = String(method || "").toLowerCase();
+    if (!m) return "other";
+    if (m.includes("카카오페이") || m.includes("kakaopay")) return "kakaopay";
+    if (m.includes("네이버페이") || m.includes("naverpay") || m.includes("npay")) return "naverpay";
+    if (m.includes("신한") && (m.includes("통장") || m.includes("뱅크") || m.includes("은행"))) return "shinhan_bank";
+    if (m.includes("deep oil") || m.includes("딥오일") || m.includes("pick i") || m.includes("하이패스") || m.includes("신한카드") || m.includes("sol페이")) return "shinhan_card";
+    if (m.includes("현대카드")) return "hyundai_card";
+    return "other";
+}
+
+function isCardGroup(group) {
+    return group === "shinhan_card" || group === "hyundai_card";
+}
+
+function isEasyPayGroup(group) {
+    return group === "kakaopay" || group === "naverpay";
+}
+
+function detectPaymentMethod(appRaw, textAll) {
+    const app = String(appRaw || "").toLowerCase().replace(/\s+/g, "");
+    const txt = String(textAll || "").toLowerCase();
+
+    if (app.includes("sol뱅크") || app.includes("신한은행") || app.includes("쏠뱅크") || (app.includes("신한") && app.includes("뱅크"))) {
+        return { payMethod: "신한 주거래 우대통장(저축예금)", appLabel: "신한 SOL뱅크", appGroup: "shinhan_bank" };
+    }
+    if (app.includes("sol페이") || app.includes("신한카드") || app.includes("신한플레이") || app.includes("shinhan") || (app.includes("신한") && !app.includes("뱅크"))) {
+        if (txt.includes("deep oil") || txt.includes("딥오일")) {
+            return { payMethod: "Deep Oil", appLabel: "신한 SOL페이", appGroup: "shinhan_card" };
+        }
+        if (txt.includes("pick i") || txt.includes("체크")) {
+            return { payMethod: "Pick I 체크", appLabel: "신한 SOL페이", appGroup: "shinhan_card" };
+        }
+        if (txt.includes("하이패스")) {
+            return { payMethod: "후불하이패스 +", appLabel: "신한 SOL페이", appGroup: "shinhan_card" };
+        }
+        return { payMethod: "신한카드(실시간)", appLabel: "신한 SOL페이", appGroup: "shinhan_card" };
+    }
+    if (app.includes("현대카드") || app.includes("hyundaicard") || app.includes("현대")) {
+        return { payMethod: "현대카드ZERO Edition2(포인트형)", appLabel: "현대카드", appGroup: "hyundai_card" };
+    }
+    if (app.includes("카카오페이") || app.includes("kakaopay") || app.includes("카카오톡") || app.includes("카카오")) {
+        const isMoney = /(페이\s*머니|카카오페이\s*머니|송금|보내기)/.test(txt) && !txt.includes("티머니");
+        if (isMoney) {
+            return { payMethod: "카카오페이 머니", appLabel: "카카오페이", appGroup: "kakaopay" };
+        }
+        return { payMethod: "카카오페이 간편결제", appLabel: "카카오페이", appGroup: "kakaopay" };
+    }
+    if (app.includes("네이버페이") || app.includes("naverpay") || app.includes("npay") || app.includes("네이버")) {
+        if (txt.includes("포인트")) {
+            return { payMethod: "네이버페이 간편결제(포인트)", appLabel: "네이버페이", appGroup: "naverpay" };
+        }
+        return { payMethod: "네이버페이 간편결제(머니)", appLabel: "네이버페이", appGroup: "naverpay" };
+    }
+
+    // 본문에 앱 이름이 명시된 경우 폴백 매핑
+    if (txt.includes("sol뱅크") || txt.includes("신한은행")) {
+        return { payMethod: "신한 주거래 우대통장(저축예금)", appLabel: "신한 SOL뱅크", appGroup: "shinhan_bank" };
+    }
+    if (txt.includes("신한카드") || txt.includes("sol페이")) {
+        return { payMethod: "신한카드(실시간)", appLabel: "신한 SOL페이", appGroup: "shinhan_card" };
+    }
+    if (txt.includes("현대카드")) {
+        return { payMethod: "현대카드ZERO Edition2(포인트형)", appLabel: "현대카드", appGroup: "hyundai_card" };
+    }
+    if (txt.includes("카카오페이")) {
+        const isMoney = /(페이\s*머니|카카오페이\s*머니|송금|보내기)/.test(txt) && !txt.includes("티머니");
+        return {
+            payMethod: isMoney ? "카카오페이 머니" : "카카오페이 간편결제",
+            appLabel: "카카오페이",
+            appGroup: "kakaopay"
+        };
+    }
+    if (txt.includes("네이버페이") || txt.includes("npay")) {
+        return {
+            payMethod: txt.includes("포인트") ? "네이버페이 간편결제(포인트)" : "네이버페이 간편결제(머니)",
+            appLabel: "네이버페이",
+            appGroup: "naverpay"
+        };
+    }
+
+    const fallbackLabel = String(appRaw || "기타").trim() || "기타";
+    return { payMethod: `${fallbackLabel}(실시간)`, appLabel: fallbackLabel, appGroup: "other" };
+}
+
+function toKstDateTime(receivedAt, bodyText) {
+    const raw = String(receivedAt ?? "").trim();
+    let dateObj = null;
+    if (raw) {
+        const parsed = new Date(raw);
+        if (!Number.isNaN(parsed.getTime())) dateObj = parsed;
+    }
+    if (!dateObj) dateObj = new Date();
+    // 항상 한국 표준시(UTC+9) 기준 YYYY-MM-DD, HH:MM으로 통일
+    const kst = new Date(dateObj.getTime() + 9 * 60 * 60 * 1000);
+    let date = `${kst.getUTCFullYear()}-${String(kst.getUTCMonth() + 1).padStart(2, "0")}-${String(kst.getUTCDate()).padStart(2, "0")}`;
+    let time = `${String(kst.getUTCHours()).padStart(2, "0")}:${String(kst.getUTCMinutes()).padStart(2, "0")}`;
+
+    // receivedAt이 날짜만 전달된 경우 본문의 HH:MM으로 시각 보완
+    if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+        date = raw;
+        const tm = String(bodyText || "").match(/(?<!\d)(\d{1,2}):(\d{2})(?!\d)/);
+        if (tm && Number(tm[1]) <= 23 && Number(tm[2]) <= 59) {
+            time = `${tm[1].padStart(2, "0")}:${tm[2]}`;
+        }
+    }
+    return { date, time };
+}
+
+function cleanMerchantCandidate(raw) {
+    let s = String(raw || "").trim();
+    if (!s) return "";
+    s = s.replace(/^(신한\s*SOL\s*페이|신한\s*SOL\s*뱅크|신한카드|신한은행|현대카드|카카오페이|네이버페이|Npay|체크승인|카드승인|승인취소|결제취소|출금|승인|결제)\s*/i, "");
+    s = s.replace(/\s*(누적|잔액|한도|가용|포인트\s*적립)\s*[\d,]*\s*원?.*$/i, "");
+    s = s.replace(/\s*(결제\s*완료|쓰기\s*완료|출금\s*완료|송금\s*완료|보내기\s*완료|출금되었습니다\.?|승인|취소|완료|일시불|\d+\s*개월\s*할부|할부)\s*$/i, "");
+    s = s.replace(/^\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s*/, "");
+    s = s.replace(/\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s*$/, "");
+    s = s.replace(/^[\s:/·,.\[\]()]+|[\s:/·,.\[\]()]+$/g, "");
+    s = s.replace(/\s+/g, " ").trim();
+    if (!s || /^[\d,.\s원]+$/.test(s)) return "";
+    if (/^(일시불|할부|승인|결제|출금|송금|취소|체크|신용|카드)$/.test(s)) return "";
+    return s.slice(0, 60);
+}
+
+function extractMerchant(text, payMethod) {
+    const metaParen = /신한카드|SOL페이|SOL뱅크|현대카드|카카오페이|네이버페이|일시불|할부|체크|누적|잔액|결제|승인|출금|한도|^\d{4}$/i;
+    // 1순위: 메타 정보가 아닌 첫 번째 괄호 안 상호명
+    const parens = text.matchAll(/\(([^()]{2,50})\)/g);
+    for (const m of parens) {
+        const inner = m[1].trim();
+        if (!metaParen.test(inner) && !/^[\d,.\s원]+$/.test(inner)) {
+            const cleaned = cleanMerchantCandidate(inner);
+            if (cleaned) return cleaned;
+        }
+    }
+
+    // 2순위: 송금 받는 분 패턴 (예: 홍길동님에게 10,000원 송금 완료)
+    const sendMatch = text.match(/([가-힣a-zA-Z0-9_()·\s]{1,20}?)(?:님에게|님께|에게)/);
+    if (sendMatch) {
+        const cleaned = cleanMerchantCandidate(sendMatch[1]);
+        if (cleaned) return cleaned;
+    }
+
+    // 3순위: 일시불/할부/시각/금액 뒤 본문 꼬리에서 추출
+    const afterRules = [
+        /(?:일시불|\d+\s*개월\s*할부|할부)\s*,?\s*(?:\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s+)?(.+)/,
+        /(?<!\d)\d{1,2}:\d{2}(?!\d)\s+(.+)/,
+        /[\d,]+\s*원\s+(?:결제\s*완료|쓰기\s*완료|출금\s*완료|출금|결제|승인|송금\s*완료|송금)?\s*(.+)/
+    ];
+    for (const rx of afterRules) {
+        const m = text.match(rx);
+        if (m && m[1]) {
+            const stripped = m[1].replace(/누적\s*[\d,]+\s*원.*|잔액\s*[\d,]+\s*원.*|한도\s*[\d,]+\s*원.*|가용\s*[\d,]+\s*원.*/g, "");
+            const cleaned = cleanMerchantCandidate(stripped);
+            if (cleaned) return cleaned;
+        }
+    }
+
+    // 4순위 안전망: 가맹점을 찾지 못해도 결제 금액 자체는 누락하지 않고 보존
+    return `${payMethod} 결제`;
+}
+
+// iOS 27 단축어 알림 원문 → 실시간 임시 거래 객체 변환
+export function parseIosPaymentNotification(payload) {
+    if (!payload || typeof payload !== "object") {
+        return { ok: false, action: "ignored", reason: "invalid_payload" };
+    }
+    const app = sanitizeRtText(payload.app);
+    const title = sanitizeRtText(payload.title);
+    const subtitle = sanitizeRtText(payload.subtitle);
+    const body = sanitizeRtText(payload.body);
+    const textAll = [title, subtitle, body].filter(Boolean).join(" ").trim();
+    if (!textAll) {
+        return { ok: false, action: "ignored", reason: "empty_text" };
+    }
+
+    // 입금 전용 알림은 수입 과대 및 내부이체 오인을 막기 위해 실시간 반영에서 제외
+    const hasDeposit = /입금/.test(textAll);
+    const hasOutOrCancel = /(출금|결제|승인|송금|이체\s*출금|쓰기|차감|취소|환불)/.test(textAll);
+    if (hasDeposit && !hasOutOrCancel) {
+        return { ok: false, action: "ignored", reason: "deposit_ignored" };
+    }
+
+    const txVerbRx = /(승인|결제|출금|송금|이체|쓰기|차감|일시불|할부|취소|환불)/;
+    const nonTxRx = /(\(광고\)|광고|혜택|쿠폰|이벤트|출석|인증번호|OTP|로그인|청구\s*예정|결제\s*예정|명세서)/i;
+    if (nonTxRx.test(textAll) && !txVerbRx.test(textAll)) {
+        return { ok: false, action: "ignored", reason: "non_transaction" };
+    }
+    if (!txVerbRx.test(textAll)) {
+        return { ok: false, action: "ignored", reason: "non_transaction" };
+    }
+
+    // 누적/잔액/한도/포인트 적립 금액을 먼저 제거한 뒤 첫 번째 결제 금액 추출
+    const amtText = textAll
+        .replace(/누적\s*[\d,]+\s*원/g, " ")
+        .replace(/잔액\s*[\d,]+\s*원/g, " ")
+        .replace(/한도\s*[\d,]+\s*원/g, " ")
+        .replace(/가용\s*[\d,]+\s*원/g, " ")
+        .replace(/포인트\s*적립\s*[\d,]+\s*원/g, " ");
+    const amtMatch = amtText.match(/(\d{1,3}(?:,\d{3})+|\d+)\s*원/);
+    if (!amtMatch) {
+        return { ok: false, action: "ignored", reason: "no_amount" };
+    }
+    const absAmt = parseAmount(amtMatch[1]);
+    if (!Number.isFinite(absAmt) || absAmt < 1 || absAmt > RT_MAX_AMOUNT) {
+        return { ok: false, action: "ignored", reason: "invalid_amount" };
+    }
+
+    const { payMethod, appLabel, appGroup } = detectPaymentMethod(app, textAll);
+    const { date, time } = toKstDateTime(payload.receivedAt, textAll);
+    const isCancel = /(승인\s*취소|결제\s*취소|취소|환불)/.test(textAll);
+    const signedAmt = isCancel ? absAmt : -absAmt;
+    const merchant = extractMerchant(textAll, payMethod);
+
+    // 기존 classifyAll 규칙과 즉시 연계되는 최소 보조 분류
+    let 대분류 = "미분류";
+    let 소분류 = "미분류";
+    const checkStr = `${merchant} ${textAll}`;
+    if (payMethod === "카카오페이 간편결제" && /(이동의즐거움|티머니|카카오\s*T|택시)/i.test(checkStr)) {
+        대분류 = "교통";
+        소분류 = "택시";
+    } else if (appGroup === "shinhan_bank" && /(KB카드|현대카드|신한카드|카드대금)/i.test(checkStr)) {
+        대분류 = "금융";
+        소분류 = "카드";
+    } else if (/충전/.test(checkStr)) {
+        소분류 = "결제/충전";
+    }
+
+    const tx = {
+        거래ID: `rt|${date}|${time}|지출|${signedAmt}|${merchant}|${payMethod}|1`,
+        날짜: date,
+        시간: time,
+        타입: "지출",
+        대분류,
+        소분류,
+        내용: merchant,
+        금액: signedAmt,
+        화폐: "KRW",
+        결제수단: payMethod,
+        메모: `실시간 알림 (${appLabel})`,
+        태그: [],
+        확인완료: false,
+        수동분류: false,
+        규칙분류: false,
+        실시간임시: true,
+        알림앱: appLabel
+    };
+
+    return { ok: true, action: "parsed", tx, appGroup, appLabel };
+}
+
+function dateTimeToMinutes(dateStr, timeStr) {
+    const dm = String(dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dm) return null;
+    const tm = String(timeStr || "00:00").match(/^(\d{1,2}):(\d{2})/);
+    const hh = tm ? Number(tm[1]) : 0;
+    const mm = tm ? Number(tm[2]) : 0;
+    return Math.floor(Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]), hh, mm) / 60000);
+}
+
+function dateToDays(dateStr) {
+    const dm = String(dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dm) return null;
+    return Math.floor(Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3])) / 86400000);
+}
+
+// 이중 푸시 알림(카드사 + 간편결제) 및 단시간 중복 수신 차단
+export function findDuplicateRealtimeTx(existingTxs, candidate) {
+    if (!candidate || !Array.isArray(existingTxs)) return null;
+    const candMin = dateTimeToMinutes(candidate.날짜, candidate.시간);
+    if (candMin === null) return null;
+    const candGroup = getPaymentGroup(candidate.결제수단);
+
+    for (const r of existingTxs) {
+        if (!r || r.금액 !== candidate.금액) continue;
+        const rowMin = dateTimeToMinutes(r.날짜, r.시간);
+        if (rowMin === null) continue;
+        if (Math.abs(rowMin - candMin) > 2) continue;
+
+        // A: 동일 결제수단 + 2분 이내 동일 금액
+        if (String(r.결제수단 || "") === String(candidate.결제수단 || "")) return r;
+        // B: 이미 들어온 공식 거래와 2분 이내 동일 금액
+        if (r.실시간임시 !== true) return r;
+        // C: 카드사 앱 + 간편결제 앱 이중 푸시 (2분 이내 동일 금액)
+        const rowGroup = getPaymentGroup(r.결제수단);
+        if ((isCardGroup(candGroup) && isEasyPayGroup(rowGroup)) || (isEasyPayGroup(candGroup) && isCardGroup(rowGroup))) {
+            return r;
+        }
+    }
+    return null;
+}
+
+function stripSystemRealtimeNote(memo) {
+    return String(memo || "")
+        .replace(/실시간\s*알림\s*\([^)]*\)/g, "")
+        .replace(/^[\s·,\/\-]+|[\s·,\/\-]+$/g, "")
+        .trim();
+}
+
+function shareMerchantSnippet(a, b) {
+    const sa = String(a || "").replace(/\s+/g, "").toLowerCase();
+    const sb = String(b || "").replace(/\s+/g, "").toLowerCase();
+    if (sa.length < 2 || sb.length < 2) return false;
+    if (sa.includes(sb) || sb.includes(sa)) return true;
+    for (let i = 0; i <= sa.length - 2; i++) {
+        if (sb.includes(sa.slice(i, i + 2))) return true;
+    }
+    return false;
+}
+
+// 2차 월말 뱅크샐러드 공식 거래 반영 시 실시간 임시 거래를 1:1 교체 및 사용자 보정값 승계
+export function reconcileRealtimeWithOfficial(existingTxs, incomingOfficialRows, overrides = {}, opts = {}) {
+    const safeExisting = Array.isArray(existingTxs) ? existingTxs : [];
+    const safeIncoming = Array.isArray(incomingOfficialRows) ? incomingOfficialRows : [];
+    const dryRun = Boolean(opts && opts.dryRun);
+
+    const tempCandidates = [];
+    for (let i = 0; i < safeExisting.length; i++) {
+        const r = safeExisting[i];
+        if (r && r.실시간임시 === true) tempCandidates.push({ idx: i, tx: r });
+    }
+    if (!tempCandidates.length || !safeIncoming.length) {
+        if (dryRun) return { replacedCount: 0, matchedIds: [] };
+        return {
+            keptExisting: safeExisting.slice(),
+            mergedIncoming: safeIncoming.slice(),
+            nextOverrides: (overrides && typeof overrides === "object") ? { ...overrides } : {},
+            replacedCount: 0,
+            replacedIds: []
+        };
+    }
+
+    const usedTempIdx = new Set();
+    const matchedPairs = new Map(); // incomingIdx -> tempTx
+    const replacedIds = [];
+
+    for (let j = 0; j < safeIncoming.length; j++) {
+        const off = safeIncoming[j];
+        if (!off || off.실시간임시 === true) continue;
+        const offDay = dateToDays(off.날짜);
+        if (offDay === null) continue;
+        const offGroup = getPaymentGroup(off.결제수단);
+
+        let best = null;
+        let bestScore = -1;
+        for (const cand of tempCandidates) {
+            if (usedTempIdx.has(cand.idx)) continue;
+            const temp = cand.tx;
+            if (temp.금액 !== off.금액) continue;
+            const tempDay = dateToDays(temp.날짜);
+            if (tempDay === null) continue;
+            const dayDiff = Math.abs(offDay - tempDay);
+            if (dayDiff > 1) continue;
+
+            let score = dayDiff === 0 ? 100 : 50;
+            const tempGroup = getPaymentGroup(temp.결제수단);
+            if (offGroup !== "other" && offGroup === tempGroup) score += 20;
+            if (shareMerchantSnippet(off.내용, temp.내용)) score += 15;
+            if (score > bestScore) {
+                bestScore = score;
+                best = cand;
+            }
+        }
+        if (best) {
+            usedTempIdx.add(best.idx);
+            matchedPairs.set(j, best.tx);
+            replacedIds.push(best.tx.거래ID);
+        }
+    }
+
+    if (dryRun) {
+        return { replacedCount: replacedIds.length, matchedIds: replacedIds };
+    }
+
+    const nextOverrides = (overrides && typeof overrides === "object") ? { ...overrides } : {};
+    const mergedIncoming = safeIncoming.map((off, j) => {
+        const temp = matchedPairs.get(j);
+        if (!temp) return off;
+        const merged = {
+            ...off,
+            태그: Array.isArray(off.태그) ? off.태그.slice() : []
+        };
+        if (temp.수동분류 === true && temp.대분류 && temp.대분류 !== "미분류") {
+            merged.대분류 = temp.대분류;
+            merged.수동분류 = true;
+        }
+        if (Array.isArray(temp.태그) && temp.태그.length > 0) {
+            for (const tag of temp.태그) {
+                if (typeof tag === "string" && tag.trim() && !merged.태그.includes(tag.trim())) {
+                    merged.태그.push(tag.trim());
+                }
+            }
+        }
+        if (temp.확인완료 === true) merged.확인완료 = true;
+        const userNote = stripSystemRealtimeNote(temp.메모);
+        if (userNote) {
+            const baseNote = String(merged.메모 || "").trim();
+            if (!baseNote) merged.메모 = userNote;
+            else if (!baseNote.includes(userNote)) merged.메모 = `${baseNote} / ${userNote}`;
+        }
+        if (isSafeKey(temp.거래ID) && Object.prototype.hasOwnProperty.call(nextOverrides, temp.거래ID)) {
+            if (isSafeKey(merged.거래ID)) {
+                nextOverrides[merged.거래ID] = nextOverrides[temp.거래ID];
+            }
+            delete nextOverrides[temp.거래ID];
+        }
+        return merged;
+    });
+
+    const keptExisting = safeExisting.filter((_r, idx) => !usedTempIdx.has(idx));
+    return {
+        keptExisting,
+        mergedIncoming,
+        nextOverrides,
+        replacedCount: replacedIds.length,
+        replacedIds
     };
 }

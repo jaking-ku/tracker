@@ -1215,6 +1215,36 @@
                         <div id="inboundUploadsList" class="space-y-2.5"></div>
                     </div>
 
+                    <!-- iOS 27 5대 앱 실시간 결제 알림 연동 안내 (기본 접힘) -->
+                    <details id="iosRealtimeGuideCard" class="app-details app-card overflow-hidden">
+                        <summary class="px-5 sm:px-6 py-4 flex items-center justify-between gap-2 app-row-hover transition">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="material-symbols-outlined text-[20px] t-accent shrink-0">notifications_active</span>
+                                <span class="text-[15px] sm:text-[16px] font-bold t-ink truncate">아이폰 실시간 알림 연동 안내</span>
+                                <span class="badge-accent px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0">5대 앱</span>
+                            </div>
+                            <span class="chevron-rot material-symbols-outlined text-[20px] t-subtle shrink-0">expand_more</span>
+                        </summary>
+                        <div class="px-5 sm:px-6 pb-5 pt-2 border-t app-border space-y-3 text-[13px] t-muted leading-relaxed">
+                            <p>신한 SOL페이, 현대카드, 카카오페이, 네이버페이, 신한 SOL뱅크의 결제 푸시 알림이 오면 <strong class="t-ink">실시간 임시</strong>로 먼저 기록하고, 월말 뱅크샐러드 업로드 시 자동으로 공식 내역과 교체하며 직접 고친 분류와 태그, 메모를 이어받습니다.</p>
+                            <div class="app-subtle border app-border p-3 space-y-2">
+                                <p class="text-[11.5px] t-subtle font-semibold">수신 웹훅 주소</p>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <code id="iosRealtimeWebhookUrl" class="text-[12px] t-ink break-all flex-1 min-w-0 select-all"></code>
+                                    <button type="button" id="copyIosWebhookUrlBtn" class="btn-secondary px-3 py-1.5 min-h-[32px] text-[12px] font-semibold shrink-0">주소 복사</button>
+                                </div>
+                                <p id="iosRealtimeCopyMsg" class="text-[11.5px] t-pos" hidden>복사했어요.</p>
+                            </div>
+                            <div class="app-subtle border app-border p-3 space-y-1.5 text-[12.5px]">
+                                <p class="font-semibold t-ink">iOS 27 단축어 설정 요약</p>
+                                <p>1. 단축어 앱 자동화에서 <strong class="t-ink">알림</strong> 트리거 선택 후 위 5개 앱을 지정합니다.</p>
+                                <p>2. 실행 옵션을 <strong class="t-ink">즉시 실행</strong> 및 <strong class="t-ink">잠금 상태에서 실행 허용</strong>으로 켭니다.</p>
+                                <p>3. <strong class="t-ink">URL 콘텐츠 가져오기</strong>(POST, 본문 JSON)로 <code class="t-ink">app</code>, <code class="t-ink">title</code>, <code class="t-ink">subtitle</code>, <code class="t-ink">body</code>, <code class="t-ink">receivedAt</code> 5개 값을 보냅니다.</p>
+                                <p>4. 요청 헤더 <code class="t-ink">x-webhook-secret</code>에는 Supabase 비밀값 설정에 등록한 웹훅 비밀키를 직접 입력합니다. 비밀키는 앱 화면에 저장하거나 표시하지 않습니다.</p>
+                            </div>
+                        </div>
+                    </details>
+
                     <div class="app-card p-5 sm:p-7 space-y-4">
                         <div>
                             <h2 class="text-[17px] font-bold t-ink">월별 뱅크샐러드 파일 업로드</h2>
@@ -3545,9 +3575,12 @@
                 const editTag = r.수동보정여부
                     ? `<span class="badge-accent px-1.5 py-0.5 rounded-full text-[10.5px] font-medium inline-flex items-center gap-0.5" title="직접 분류를 고친 거래"><span class="material-symbols-outlined text-[12px]">edit</span>수정됨</span>`
                     : "";
-                if (r.비정기이벤트) return `<span class="badge-neg px-2 py-0.5 rounded-full text-[11px] font-medium">이벤트</span>${editTag}`;
+                const rtTag = r.실시간임시 === true
+                    ? `<span class="badge-warn px-1.5 py-0.5 rounded-full text-[10.5px] font-medium" title="아이폰 결제 알림으로 먼저 기록된 항목 (월말 뱅크샐러드 업로드 시 자동 교체)">실시간 임시</span>`
+                    : "";
+                if (r.비정기이벤트) return `<span class="badge-neg px-2 py-0.5 rounded-full text-[11px] font-medium">이벤트</span>${rtTag}${editTag}`;
                 // 기본 순수소비 배지는 반복하지 않고 예외만 표시
-                if (r.정제구분 === "순수소비") return editTag;
+                if (r.정제구분 === "순수소비") return `${rtTag}${editTag}`;
                 const clsMap = {
                     복구소비: "badge-neutral",
                     저축투자: "badge-pos",
@@ -3559,7 +3592,7 @@
                     기타이체확인: "badge-neg"
                 };
                 const cls = clsMap[r.정제구분] || "badge-neutral";
-                return `<span class="${cls} px-2 py-0.5 rounded-full text-[11px] font-medium">${esc(r.정제구분)}</span>${editTag}`;
+                return `<span class="${cls} px-2 py-0.5 rounded-full text-[11px] font-medium">${esc(r.정제구분)}</span>${rtTag}${editTag}`;
             }
 
             function txRowHtml(r, showCatMeta = true, showDate = false, canDrag = false) {
@@ -5403,11 +5436,15 @@
                 const fb = document.getElementById("uploadFeedback");
                 if (!fb) return;
                 fb.className = "rounded-xl p-4 border app-border app-subtle space-y-3";
+                const replacedNote = (Number(summary.realtimeReplacedCount) || 0) > 0
+                    ? `<p class="text-[12.5px] t-accent font-medium">실시간 임시 ${Number(summary.realtimeReplacedCount)}건을 공식 내역으로 자동 교체했어요 (직접 고친 분류와 태그, 메모 승계).</p>`
+                    : "";
                 fb.innerHTML = `
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <p class="text-[14px] font-bold t-pos">반영 완료 · ${esc(summary.fileName)}</p>
                         <button type="button" id="undoLastUploadBtn" class="btn-secondary px-3 py-1.5 min-h-[34px] text-[12px] font-semibold">방금 업로드 되돌리기</button>
                     </div>
+                    ${replacedNote}
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[12.5px]">
                         <button type="button" data-upload-jump="new" class="app-card p-3 text-left app-row-hover transition">
                             <span class="t-subtle block">새 거래 보기</span>
@@ -5434,7 +5471,11 @@
                     state.transactions = lastUploadSnapshot.prevTransactions;
                     state.status = lastUploadSnapshot.prevStatus;
                     state.updatedAt = lastUploadSnapshot.prevUpdatedAt;
-                    state.overrides.__netWorthHistory = lastUploadSnapshot.prevNetWorthHistory || {};
+                    if (lastUploadSnapshot.prevOverrides) {
+                        state.overrides = lastUploadSnapshot.prevOverrides;
+                    } else {
+                        state.overrides.__netWorthHistory = lastUploadSnapshot.prevNetWorthHistory || {};
+                    }
                     lastUploadSnapshot = null;
                     renderAll();
                     saveState();
@@ -5511,11 +5552,15 @@
                     prevTransactions: state.transactions.slice(),
                     prevStatus: state.status,
                     prevUpdatedAt: state.updatedAt,
+                    prevOverrides: JSON.parse(JSON.stringify(state.overrides || {})),
                     prevNetWorthHistory: JSON.parse(JSON.stringify(getNetWorthHistory())),
                     summary
                 };
                 applyAllRulesToRows(summary.newRows, true);
-                state.transactions = [...state.transactions, ...summary.newRows];
+                const rec = Core.reconcileRealtimeWithOfficial(state.transactions, summary.newRows, state.overrides);
+                summary.realtimeReplacedCount = rec.replacedCount;
+                state.transactions = [...rec.keptExisting, ...rec.mergedIncoming];
+                state.overrides = rec.nextOverrides;
                 if (summary.newStatus && Array.isArray(summary.newStatus.assets) && summary.newStatus.assets.length > 0) {
                     state.status = summary.newStatus;
                 }
@@ -5526,6 +5571,7 @@
                     state.transactions = lastUploadSnapshot.prevTransactions;
                     state.status = lastUploadSnapshot.prevStatus;
                     state.updatedAt = lastUploadSnapshot.prevUpdatedAt;
+                    state.overrides = lastUploadSnapshot.prevOverrides;
                     lastUploadSnapshot = null;
                     return;
                 }
@@ -5607,7 +5653,7 @@
                                     <div class="app-card p-2.5 border app-border-pos"><span class="t-pos block text-[11px]">새 거래</span><strong class="t-pos tabular-nums text-[14px]">${Number(r.new_count) || 0}건</strong></div>
                                     <div class="app-card p-2.5 border app-border"><span class="t-subtle block text-[11px]">중복 의심</span><strong class="t-ink tabular-nums text-[14px]">${dupTotal}건</strong></div>
                                     <div class="app-card p-2.5 border app-border"><span class="t-subtle block text-[11px]">미분류</span><strong class="t-ink tabular-nums text-[14px]">${Number(r.unclass_count) || 0}건</strong></div>
-                                    <div class="app-card p-2.5 border ${(Number(r.review_count) || 0) > 0 ? "app-border-neg" : "app-border"}"><span class="${(Number(r.review_count) || 0) > 0 ? "t-neg" : "t-subtle"} block text-[11px]">확인 필요</span><strong class="${(Number(r.review_count) || 0) > 0 ? "t-neg" : "t-ink"} tabular-nums text-[14px]">${Number(r.review_count) || 0}건</strong></div>
+                                                    <div class="app-card p-2.5 border ${(Number(r.review_count) || 0) > 0 ? "app-border-neg" : "app-border"}"><span class="${(Number(r.review_count) || 0) > 0 ? "t-neg" : "t-subtle"} block text-[11px]">확인 필요</span><strong class="${(Number(r.review_count) || 0) > 0 ? "t-neg" : "t-ink"} tabular-nums text-[14px]">${Number(r.review_count) || 0}건</strong></div>
                                 </div>
                             </div>`;
                     }
@@ -5668,6 +5714,7 @@
                     <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">중복 의심</span><strong class="t-ink tabular-nums text-base">${sample.dupSuspectTotal}건</strong></div>
                     <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">미분류</span><strong class="t-ink tabular-nums text-base">${simSummary.unclassCount}건</strong></div>
                     <div class="app-subtle rounded-xl p-3 border ${simSummary.reviewCount > 0 ? "app-border-neg" : "app-border"}"><span class="${simSummary.reviewCount > 0 ? "t-neg" : "t-subtle"} block text-xs mb-1">확인 필요</span><strong class="${simSummary.reviewCount > 0 ? "t-neg" : "t-ink"} tabular-nums text-base">${simSummary.reviewCount}건</strong></div>
+                    ${simSummary.realtimeReplacedCount > 0 ? `<p class="col-span-2 sm:col-span-4 text-[12px] t-accent font-medium">반영 시 실시간 임시 ${simSummary.realtimeReplacedCount}건이 공식 내역으로 자동 교체됩니다.</p>` : ""}
                 `;
                 pv.classList.remove("hidden");
             }
@@ -5728,6 +5775,7 @@
                         <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">중복 의심</span><strong class="t-ink tabular-nums text-base">${inspected.dupSuspectTotal}건</strong></div>
                         <div class="app-subtle rounded-xl p-3 border app-border"><span class="t-subtle block text-xs mb-1">미분류</span><strong class="t-ink tabular-nums text-base">${inspected.unclassCount}건</strong></div>
                         <div class="app-subtle rounded-xl p-3 border ${inspected.reviewCount > 0 ? "app-border-neg" : "app-border"}"><span class="${inspected.reviewCount > 0 ? "t-neg" : "t-subtle"} block text-xs mb-1">확인 필요</span><strong class="${inspected.reviewCount > 0 ? "t-neg" : "t-ink"} tabular-nums text-base">${inspected.reviewCount}건</strong></div>
+                        ${inspected.realtimeReplacedCount > 0 ? `<p class="col-span-2 sm:col-span-4 text-[12px] t-accent font-medium">반영 시 실시간 임시 ${inspected.realtimeReplacedCount}건이 공식 내역으로 자동 교체됩니다.</p>` : ""}
                     `;
                     pv.classList.remove("hidden");
                 } catch (err) {
@@ -6144,6 +6192,7 @@
                         prevTransactions: state.transactions.slice(),
                         prevStatus: state.status,
                         prevUpdatedAt: state.updatedAt,
+                        prevOverrides: JSON.parse(JSON.stringify(state.overrides || {})),
                         prevNetWorthHistory: JSON.parse(JSON.stringify(getNetWorthHistory())),
                         summary
                     };
@@ -6164,7 +6213,10 @@
                         reviewCount: rechecked.reviewCount
                     };
                     applyAllRulesToRows(mergedSummary.newRows, true);
-                    state.transactions = [...state.transactions, ...mergedSummary.newRows];
+                    const rec = Core.reconcileRealtimeWithOfficial(state.transactions, mergedSummary.newRows, state.overrides);
+                    mergedSummary.realtimeReplacedCount = rec.replacedCount;
+                    state.transactions = [...rec.keptExisting, ...rec.mergedIncoming];
+                    state.overrides = rec.nextOverrides;
                     if (mergedSummary.newStatus && mergedSummary.newStatus.assets.length > 0) {
                         state.status = mergedSummary.newStatus;
                     }
@@ -6520,6 +6572,23 @@
                             ...(state.inboundUploads || [])
                         ].slice(0, 5);
                         renderInboundEntries();
+                    });
+                }
+                const iosWebhookEl = document.getElementById("iosRealtimeWebhookUrl");
+                const iosWebhookUrl = IS_DEMO
+                    ? "https://example.supabase.co/functions/v1/inbound-ios-notification"
+                    : `${SUPABASE_URL}/functions/v1/inbound-ios-notification`;
+                if (iosWebhookEl) iosWebhookEl.textContent = iosWebhookUrl;
+                const copyIosBtn = document.getElementById("copyIosWebhookUrlBtn");
+                if (copyIosBtn) {
+                    copyIosBtn.addEventListener("click", async () => {
+                        const msgEl = document.getElementById("iosRealtimeCopyMsg");
+                        try {
+                            await navigator.clipboard.writeText(iosWebhookUrl);
+                            if (msgEl) { msgEl.textContent = "웹훅 주소를 복사했어요."; msgEl.hidden = false; setTimeout(() => { msgEl.hidden = true; }, 2500); }
+                        } catch (_e) {
+                            if (msgEl) { msgEl.textContent = "직접 길게 눌러 주소를 복사해 주세요."; msgEl.hidden = false; }
+                        }
                     });
                 }
                 const stDlg = document.getElementById("swipeTagDialog");
