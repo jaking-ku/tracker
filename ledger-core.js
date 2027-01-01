@@ -857,6 +857,7 @@ function getPaymentGroup(method) {
     if (m.includes("카카오페이") || m.includes("kakaopay")) return "kakaopay";
     if (m.includes("네이버페이") || m.includes("naverpay") || m.includes("npay")) return "naverpay";
     if (m.includes("신한") && (m.includes("통장") || m.includes("뱅크") || m.includes("은행"))) return "shinhan_bank";
+    if (m.includes("nh") || m.includes("농협") || m.includes("올원뱅크")) return "nh_bank";
     if (m.includes("deep oil") || m.includes("딥오일") || m.includes("pick i") || m.includes("하이패스") || m.includes("신한카드") || m.includes("sol페이")) return "shinhan_card";
     if (m.includes("현대카드")) return "hyundai_card";
     return "other";
@@ -877,7 +878,18 @@ function detectPaymentMethod(appRaw, textAll) {
     if (app.includes("sol뱅크") || app.includes("신한은행") || app.includes("쏠뱅크") || (app.includes("신한") && app.includes("뱅크"))) {
         return { payMethod: "신한 주거래 우대통장(저축예금)", appLabel: "신한 SOL뱅크", appGroup: "shinhan_bank" };
     }
-    if (app.includes("sol페이") || app.includes("신한카드") || app.includes("신한플레이") || app.includes("shinhan") || (app.includes("신한") && !app.includes("뱅크"))) {
+    if (app.includes("nh올원") || app.includes("올원뱅크") || app.includes("농협") || app.includes("nh뱅크") || app.includes("nh스마트")) {
+        if (txt.includes("체크")) {
+            return { payMethod: "NH 무럭이 체크", appLabel: "NH올원뱅크", appGroup: "nh_card" };
+        }
+        return { payMethod: "NH주거래우대통장(비대면실명확인)", appLabel: "NH올원뱅크", appGroup: "nh_bank" };
+    }
+    if (app.includes("슈퍼sol") || app.includes("sol페이") || app.includes("신한카드") || app.includes("신한플레이") || app.includes("shinhan") || (app.includes("신한") && !app.includes("뱅크"))) {
+        const hasCardCue = /(deep\s*oil|딥오일|pick\s*i|하이패스|체크|일시불|할부|신한카드|승인)/.test(txt);
+        const hasBankCue = /(입출금|잔액|통장|(?<!입)출금|입금)/.test(txt);
+        if (hasBankCue && !hasCardCue) {
+            return { payMethod: "신한 주거래 우대통장(저축예금)", appLabel: app.includes("슈퍼sol") ? "신한 슈퍼SOL" : "신한 SOL뱅크", appGroup: "shinhan_bank" };
+        }
         if (txt.includes("deep oil") || txt.includes("딥오일")) {
             return { payMethod: "Deep Oil", appLabel: "신한 SOL페이", appGroup: "shinhan_card" };
         }
@@ -907,6 +919,11 @@ function detectPaymentMethod(appRaw, textAll) {
     }
 
     // 본문에 앱 이름이 명시된 경우 폴백 매핑
+    if (txt.includes("올원뱅크") || txt.includes("농협")) {
+        return txt.includes("체크")
+            ? { payMethod: "NH 무럭이 체크", appLabel: "NH올원뱅크", appGroup: "nh_card" }
+            : { payMethod: "NH주거래우대통장(비대면실명확인)", appLabel: "NH올원뱅크", appGroup: "nh_bank" };
+    }
     if (txt.includes("sol뱅크") || txt.includes("신한은행")) {
         return { payMethod: "신한 주거래 우대통장(저축예금)", appLabel: "신한 SOL뱅크", appGroup: "shinhan_bank" };
     }
@@ -963,20 +980,22 @@ function toKstDateTime(receivedAt, bodyText) {
 function cleanMerchantCandidate(raw) {
     let s = String(raw || "").trim();
     if (!s) return "";
-    s = s.replace(/^(신한\s*SOL\s*페이|신한\s*SOL\s*뱅크|신한카드|신한은행|현대카드|카카오페이|네이버페이|Npay|체크승인|카드승인|승인취소|결제취소|출금|승인|결제)\s*/i, "");
+    s = s.replace(/^(신한\s*슈퍼\s*SOL|신한\s*SOL\s*페이|신한\s*SOL\s*뱅크|신한카드|신한은행|현대카드|카카오페이|네이버페이|Npay|NH올원뱅크|농협|체크승인|카드승인|승인취소|결제취소|입출금\s*알림|입출금|출금|입금|알림|승인|결제)\s*/gi, "");
     s = s.replace(/\s*(누적|잔액|한도|가용|포인트\s*적립)\s*[\d,]*\s*원?.*$/i, "");
-    s = s.replace(/\s*(결제\s*완료|쓰기\s*완료|출금\s*완료|송금\s*완료|보내기\s*완료|출금되었습니다\.?|승인|취소|완료|일시불|\d+\s*개월\s*할부|할부)\s*$/i, "");
-    s = s.replace(/^\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s*/, "");
-    s = s.replace(/\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s*$/, "");
+    s = s.replace(/\b\d{2,4}-[\d*]{2,6}-\d{2,6}(?:-\d{1,3})?\b/g, " ");
+    s = s.replace(/입출금(?:\(\d+\))?/g, " ");
+    s = s.replace(/\d{1,2}[./]\d{1,2}\s+\d{1,2}:\d{2}/g, " ");
+    s = s.replace(/\s*(결제\s*완료|쓰기\s*완료|출금\s*완료|송금\s*완료|보내기\s*완료|출금되었습니다\.?|입금|출금|알림|승인|취소|완료|일시불|\d+\s*개월\s*할부|할부)\s*$/gi, "");
+    s = s.replace(/^(농협|입금|출금|알림)\s+/g, "");
     s = s.replace(/^[\s:/·,.\[\]()]+|[\s:/·,.\[\]()]+$/g, "");
     s = s.replace(/\s+/g, " ").trim();
     if (!s || /^[\d,.\s원]+$/.test(s)) return "";
-    if (/^(일시불|할부|승인|결제|출금|송금|취소|체크|신용|카드)$/.test(s)) return "";
+    if (/^(일시불|할부|승인|결제|출금|입금|송금|취소|체크|신용|카드|알림|농협)$/.test(s)) return "";
     return s.slice(0, 60);
 }
 
 function extractMerchant(text, payMethod) {
-    const metaParen = /신한카드|SOL페이|SOL뱅크|현대카드|카카오페이|네이버페이|일시불|할부|체크|누적|잔액|결제|승인|출금|한도|^\d{4}$/i;
+    const metaParen = /신한카드|SOL페이|SOL뱅크|슈퍼SOL|현대카드|카카오페이|네이버페이|일시불|할부|체크|누적|잔액|결제|승인|출금|입금|입출금|한도|^\d{4}$/i;
     // 1순위: 메타 정보가 아닌 첫 번째 괄호 안 상호명
     const parens = text.matchAll(/\(([^()]{2,50})\)/g);
     for (const m of parens) {
@@ -996,9 +1015,9 @@ function extractMerchant(text, payMethod) {
 
     // 3순위: 일시불/할부/시각/금액 뒤 본문 꼬리에서 추출
     const afterRules = [
-        /(?:일시불|\d+\s*개월\s*할부|할부)\s*,?\s*(?:\d{1,2}\/\d{1,2}\s+\d{1,2}:\d{2}\s+)?(.+)/,
-        /(?<!\d)\d{1,2}:\d{2}(?!\d)\s+(.+)/,
-        /[\d,]+\s*원\s+(?:결제\s*완료|쓰기\s*완료|출금\s*완료|출금|결제|승인|송금\s*완료|송금)?\s*(.+)/
+        /(?:일시불|\d+\s*개월\s*할부|할부)\s*,?\s*(?:\d{1,2}[./]\d{1,2}\s+\d{1,2}:\d{2}\s+)?(.+)/,
+        /[\d,]+\s*원\s+(?:결제\s*완료|쓰기\s*완료|출금\s*완료|출금|결제|승인|송금\s*완료|송금)?\s*(.+)/,
+        /(?<!\d)\d{1,2}:\d{2}(?!\d)\s+(.+)/
     ];
     for (const rx of afterRules) {
         const m = text.match(rx);
@@ -1027,19 +1046,17 @@ export function parseIosPaymentNotification(payload) {
         return { ok: false, action: "ignored", reason: "empty_text" };
     }
 
-    // 입금 전용 알림은 수입 과대 및 내부이체 오인을 막기 위해 실시간 반영에서 제외
-    const hasDeposit = /입금/.test(textAll);
-    const hasOutOrCancel = /(출금|결제|승인|송금|이체\s*출금|쓰기|차감|취소|환불)/.test(textAll);
-    if (hasDeposit && !hasOutOrCancel) {
-        return { ok: false, action: "ignored", reason: "deposit_ignored" };
-    }
+    // "입출금 알림", "입출금(4076)"의 "출금" 글자 때문에 입금 알림이 출금으로 오탐되는 현상 차단
+    const stripHeader = textAll.replace(/입출금\s*(?:알림|\(\d+\))?/g, " ").trim();
+    const hasOutOrCancel = /(출금|결제|승인|송금|이체\s*출금|쓰기|차감|취소|환불)/.test(stripHeader);
+    const isDeposit = /입금/.test(stripHeader) && !hasOutOrCancel;
 
-    const txVerbRx = /(승인|결제|출금|송금|이체|쓰기|차감|일시불|할부|취소|환불)/;
+    const txVerbRx = /(승인|결제|출금|입금|송금|이체|쓰기|차감|일시불|할부|취소|환불)/;
     const nonTxRx = /(\(광고\)|광고|혜택|쿠폰|이벤트|출석|인증번호|OTP|로그인|청구\s*예정|결제\s*예정|명세서)/i;
-    if (nonTxRx.test(textAll) && !txVerbRx.test(textAll)) {
+    if (nonTxRx.test(stripHeader) && !txVerbRx.test(stripHeader)) {
         return { ok: false, action: "ignored", reason: "non_transaction" };
     }
-    if (!txVerbRx.test(textAll)) {
+    if (!txVerbRx.test(stripHeader)) {
         return { ok: false, action: "ignored", reason: "non_transaction" };
     }
 
@@ -1061,18 +1078,37 @@ export function parseIosPaymentNotification(payload) {
 
     const { payMethod, appLabel, appGroup } = detectPaymentMethod(app, textAll);
     const { date, time } = toKstDateTime(payload.receivedAt, textAll);
-    const isCancel = /(승인\s*취소|결제\s*취소|취소|환불)/.test(textAll);
-    const signedAmt = isCancel ? absAmt : -absAmt;
+    const isCancel = /(승인\s*취소|결제\s*취소|취소|환불)/.test(stripHeader);
     const merchant = extractMerchant(textAll, payMethod);
 
-    // 기존 classifyAll 규칙과 즉시 연계되는 최소 보조 분류
+    // 본인 계좌 간 이동(구자원)은 지출·수입이 아닌 내계좌이체로 자동 분류
+    const isSelfTransfer = (merchant === "구자원" || /(?:^|\s)구자원(?:\s|$|\()/.test(textAll)) && (
+        appGroup === "shinhan_bank" ||
+        appGroup === "nh_bank" ||
+        appGroup === "kakaopay" ||
+        appGroup === "naverpay" ||
+        /(입출금|출금|입금|송금|이체)/.test(textAll)
+    );
+
+    // 일반 입금 전용 알림은 수입 과대 및 내부이체 오인을 막기 위해 실시간 반영에서 제외
+    if (isDeposit && !isSelfTransfer) {
+        return { ok: false, action: "ignored", reason: "deposit_ignored" };
+    }
+
+    let 타입 = "지출";
+    let signedAmt = isCancel ? absAmt : -absAmt;
     let 대분류 = "미분류";
     let 소분류 = "미분류";
     const checkStr = `${merchant} ${textAll}`;
-    if (payMethod === "카카오페이 간편결제" && /(이동의즐거움|티머니|카카오\s*T|택시)/i.test(checkStr)) {
+    if (isSelfTransfer) {
+        타입 = "이체";
+        대분류 = "내계좌이체";
+        소분류 = "미분류";
+        signedAmt = isDeposit ? absAmt : -absAmt;
+    } else if (payMethod === "카카오페이 간편결제" && /(이동의즐거움|티머니|카카오\s*T|택시)/i.test(checkStr)) {
         대분류 = "교통";
         소분류 = "택시";
-    } else if (appGroup === "shinhan_bank" && /(KB카드|현대카드|신한카드|카드대금)/i.test(checkStr)) {
+    } else if ((appGroup === "shinhan_bank" || appGroup === "nh_bank") && /(KB카드|현대카드|신한카드|카드대금)/i.test(checkStr)) {
         대분류 = "금융";
         소분류 = "카드";
     } else if (/충전/.test(checkStr)) {
@@ -1080,10 +1116,10 @@ export function parseIosPaymentNotification(payload) {
     }
 
     const tx = {
-        거래ID: `rt|${date}|${time}|지출|${signedAmt}|${merchant}|${payMethod}|1`,
+        거래ID: `rt|${date}|${time}|${타입}|${signedAmt}|${merchant}|${payMethod}|1`,
         날짜: date,
         시간: time,
-        타입: "지출",
+        타입,
         대분류,
         소분류,
         내용: merchant,
