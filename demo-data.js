@@ -141,8 +141,8 @@
                     { id: "drule_1", merchant: "예시 카페", category: "카페/간식", tag: "", enabled: true }
                 ],
                 __goals: [
-                    { id: "dgoal_1", name: "예시 여름 여행 자금", tag: "예시여행", targetAmount: 2000000, targetDate: "2027-07-01", isPrimary: true },
-                    { id: "dgoal_2", name: "예시 이사 준비", tag: "예시이사", targetAmount: 5000000, targetDate: "2027-03-15", isPrimary: false }
+                    { id: "dgoal_1", name: "예시 여름 여행 자금", source: "tag", tag: "예시여행", targetAmount: 2000000, targetDate: "2027-07-01", isPrimary: true },
+                    { id: "dgoal_2", name: "예시 이사 준비", source: "asset", tag: "예시이사", targetAmount: 50000000, targetDate: "2027-03-15", isPrimary: false }
                 ],
                 __savedFilters: [
                     { id: "dsf_1", name: "예시 카페 모음", q: "예시 카페", status: "all", cat: "all", pay: "all", tag: "all", minAmt: "", maxAmt: "" },

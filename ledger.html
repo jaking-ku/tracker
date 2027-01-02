@@ -1482,6 +1482,10 @@
                 <div class="app-subtle border app-border p-4 space-y-3">
                     <p id="goalFormTitle" class="text-[13.5px] font-bold t-ink">새 목표 추가</p>
                     <input type="text" id="goalNameInput" maxlength="24" placeholder="목표 이름 (예: 결혼 자금, 일본 여행)" class="app-control border w-full px-3 py-2 text-[14px]">
+                    <select id="goalSourceSelect" aria-label="모인 금액 기준" class="app-control border w-full px-3 py-2 text-[14px] min-h-[40px]">
+                        <option value="asset">모인 금액 기준: 금융 총자산</option>
+                        <option value="tag">모인 금액 기준: 목적 태그 거래 합계</option>
+                    </select>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <select id="goalTagSelect" class="app-control border px-3 py-2 text-[14px] min-h-[40px]"></select>
                         <input type="number" id="goalTargetInput" min="0" step="10000" placeholder="목표 금액 (원)" class="app-control border px-3 py-2 text-[14px] tabular-nums min-h-[40px]">
@@ -4751,14 +4755,23 @@
 
             function calcGoalProgress(goal) {
                 const tag = String(goal.tag || "").trim();
-                let net = 0, count = 0;
-                for (const t of state.transactions) {
-                    if (Array.isArray(t.태그) && t.태그.includes(tag)) {
-                        net += Number(t.금액) || 0;
-                        count++;
+                const source = goal.source === "asset" ? "asset" : "tag";
+                let saved = 0, count = 0, sourceLabel = "";
+                if (source === "asset") {
+                    const { total } = calcActiveFinancialAssetsTotal(state.status);
+                    saved = Math.max(0, Math.round(Number(total) || 0));
+                    sourceLabel = "금융 총자산 연동";
+                } else {
+                    let net = 0;
+                    for (const t of state.transactions) {
+                        if (Array.isArray(t.태그) && t.태그.includes(tag)) {
+                            net += Number(t.금액) || 0;
+                            count++;
+                        }
                     }
+                    saved = Math.abs(Math.round(net));
+                    sourceLabel = `연결 거래 ${count}건`;
                 }
-                const saved = Math.abs(Math.round(net));
                 const target = Math.max(0, Math.round(Number(goal.targetAmount) || 0));
                 const remain = Math.max(0, target - saved);
                 const pct = target > 0 ? Math.min(999, Math.round((saved / target) * 100)) : 0;
@@ -4771,7 +4784,7 @@
                     const diff = Math.round((tgt - today) / (1000 * 60 * 60 * 24));
                     daysText = diff > 0 ? `${diff}일 남음` : (diff === 0 ? "오늘 마감" : `${Math.abs(diff)}일 지남`);
                 }
-                return { saved, target, remain, pct, count, daysText };
+                return { saved, target, remain, pct, count, daysText, source, sourceLabel };
             }
 
             function renderHomeGoalEntry() {
@@ -4800,7 +4813,7 @@
                         <div class="w-full h-2 hero-track rounded-full overflow-hidden">
                             <div class="h-full rounded-full" style="width:${Math.min(100, Math.max(0, p.pct))}%; background-color:var(--pos);"></div>
                         </div>
-                        <p class="text-[12px] t-subtle tabular-nums truncate">모인 금액 ${fmtWon(p.saved)} · 남은 금액 ${fmtWon(p.remain)}</p>
+                        <p class="text-[12px] t-subtle tabular-nums truncate">모인 금액 ${fmtWon(p.saved)} · 남은 금액 ${fmtWon(p.remain)} · ${esc(p.sourceLabel)}</p>
                     </button>`;
                 }
                 el.querySelectorAll("[data-open-goals]").forEach((btn) => btn.addEventListener("click", openGoalsModal));
@@ -4810,6 +4823,7 @@
                 activeGoalEditId = null;
                 document.getElementById("goalFormTitle").textContent = "새 목표 추가";
                 document.getElementById("goalNameInput").value = "";
+                document.getElementById("goalSourceSelect").value = "asset";
                 document.getElementById("goalTargetInput").value = "";
                 document.getElementById("goalDateInput").value = "";
                 document.getElementById("goalPrimaryCheck").checked = getGoals().length === 0;
@@ -4843,7 +4857,7 @@
                                         <span class="badge-accent px-2 py-0.5 rounded-full text-[11px] font-medium">#${esc(g.tag)}</span>
                                         ${g.isPrimary ? `<span class="badge-pos px-2 py-0.5 rounded-full text-[10.5px] font-medium">대표</span>` : ""}
                                     </div>
-                                    <p class="text-[12px] t-subtle mt-0.5 tabular-nums">${esc(p.daysText)} · 연결 거래 ${p.count}건</p>
+                                    <p class="text-[12px] t-subtle mt-0.5 tabular-nums">${esc(p.daysText)} · ${esc(p.sourceLabel)}</p>
                                 </div>
                                 <span class="text-[13.5px] font-bold t-pos tabular-nums shrink-0">${fmtPct(p.pct)}</span>
                             </div>
@@ -4869,6 +4883,7 @@
                         activeGoalEditId = g.id;
                         document.getElementById("goalFormTitle").textContent = "목표 수정";
                         document.getElementById("goalNameInput").value = g.name;
+                        document.getElementById("goalSourceSelect").value = g.source === "asset" ? "asset" : "tag";
                         document.getElementById("goalTagSelect").value = g.tag;
                         document.getElementById("goalTargetInput").value = g.targetAmount || "";
                         document.getElementById("goalDateInput").value = g.targetDate || "";
@@ -5429,6 +5444,8 @@
                         el.querySelectorAll(".truncate").forEach((p) => p.classList.toggle("truncate"));
                     });
                 });
+                // 자산 가리기/보이기 변경 시 금융 총자산 연동 목표 카드도 즉시 동기화
+                renderHomeGoalEntry();
             }
 
             // 수동 업로드 결과 요약 및 되돌리기 공용 표시 (수동 업로드와 메일 자동 수신이 공유)
@@ -6600,6 +6617,7 @@
                 document.getElementById("goalResetFormBtn").addEventListener("click", resetGoalForm);
                 document.getElementById("goalSaveBtn").addEventListener("click", () => {
                     const name = document.getElementById("goalNameInput").value.trim();
+                    const source = document.getElementById("goalSourceSelect").value === "asset" ? "asset" : "tag";
                     const tag = document.getElementById("goalTagSelect").value;
                     const targetAmount = Math.max(0, parseAmount(document.getElementById("goalTargetInput").value));
                     const targetDate = document.getElementById("goalDateInput").value.trim();
@@ -6609,7 +6627,7 @@
                     if (targetAmount <= 0) { alert("목표 금액을 0원보다 크게 입력해 주세요."); return; }
                     let goals = getGoals().slice();
                     if (isPrimary) goals = goals.map((g) => ({ ...g, isPrimary: false }));
-                    const nextGoal = { id: activeGoalEditId || `goal_${Date.now()}`, name, tag, targetAmount, targetDate, isPrimary };
+                    const nextGoal = { id: activeGoalEditId || `goal_${Date.now()}`, name, source, tag, targetAmount, targetDate, isPrimary };
                     if (activeGoalEditId) goals = goals.map((g) => g.id === activeGoalEditId ? nextGoal : g);
                     else goals.push(nextGoal);
                     if (!goals.some((g) => g.isPrimary)) goals[0].isPrimary = true;
