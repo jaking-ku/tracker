@@ -1305,3 +1305,119 @@ export function reconcileRealtimeWithOfficial(existingTxs, incomingOfficialRows,
         replacedIds
     };
 }
+
+// ============================================================
+// 실시간 임시 거래 3단계 자동 분류 (과거 이력 학습 → 한국 업종 키워드 사전)
+// ============================================================
+
+function compactMerchantForMatch(name) {
+    return String(name || "")
+        .replace(/\(주\)|주식회사|\(유\)|유한회사/gi, "")
+        .replace(/[\s·,.\-_()\[\]/\\]+/g, "")
+        .toLowerCase();
+}
+
+const RT_KEYWORD_RULES = [
+    { cat: "결혼", sub: "미분류", test: (raw) => WEDDING_KEYWORDS.some((kw) => raw.includes(kw)) },
+    { cat: "카페/간식", sub: "커피/음료", test: (raw, lo) => /(스타벅스|메가커피|메가MGC|컴포즈|빽다방|이디야|투썸|할리스|폴바셋|엔제리너스|공차|카페|커피|베이커리|파리바게뜨|뚜레쥬르|던킨|배스킨라빈스|설빙|디저트)/i.test(lo) },
+    { cat: "자동차", sub: "주유", test: (_raw, lo) => /(주유소|주유|sk에너지|gs칼텍스|s-oil|에쓰오일|현대오일뱅크|알뜰주유|셀프주유|오일뱅크)/i.test(lo) },
+    { cat: "자동차", sub: "주차", test: (_raw, lo) => /(주차장|주차|파킹|세차|정비|카센터|블루핸즈|오토큐|하이패스|도로공사|통행료|대리운전)/i.test(lo) },
+    { cat: "교통", sub: "대중교통", test: (_raw, lo) => /(티머니|이동의즐거움|택시|카카오t|버스|지하철|코레일|ktx|srt|고속버스|시외버스|철도)/i.test(lo) },
+    { cat: "생활", sub: "편의점", test: (raw, lo) => /(^|[\s(\[._])cu($|[\s)\]가-힣0-9])/.test(lo) || /(씨유|gs25|세븐일레븐|이마트24|미니스톱|다이소|올리브영|편의점|세탁소|크린토피아)/i.test(raw) },
+    { cat: "의료/건강", sub: "병원", test: (_raw, lo) => /(병원|의원|치과|안과|피부과|이비인후과|내과|정형외과|한의원|약국|건강검진|보건소)/i.test(lo) },
+    { cat: "온라인쇼핑", sub: "인터넷쇼핑", test: (_raw, lo) => /(쿠팡|무신사|네이버|11번가|지마켓|g마켓|옥션|ssg|컬리|알리익스프레스|테무|코스트코|오늘의집|당근마켓|번개장터)/i.test(lo) },
+    { cat: "문화/여가", sub: "문화생활", test: (_raw, lo) => /(cgv|메가박스|롯데시네마|교보문고|영풍문고|예스24|알라딘|서점|넷플릭스|티빙|tving|웨이브|디즈니|스포티파이|유튜브|노래방|pc방|볼링|헬스장|피트니스|필라테스)/i.test(lo) },
+    { cat: "뷰티/미용", sub: "미용실", test: (_raw, lo) => /(박종선|바버샵|미용실|헤어|살롱|네일|에스테틱|피부관리)/i.test(lo) },
+    { cat: "여행/숙박", sub: "숙박", test: (_raw, lo) => /(호텔|리조트|펜션|모텔|야놀자|여기어때|에어비앤비|아고다|항공사|항공권|대한항공|아시아나|제주항공|진에어)/i.test(lo) },
+    { cat: "주거/통신", sub: "통신", test: (_raw, lo) => /(skt|kt|lg유플러스|lgu\+|핀다이렉트|알뜰폰|통신요금|관리비|한국전력|도시가스|수도요금)/i.test(lo) },
+    { cat: "패션/쇼핑", sub: "의류", test: (_raw, lo) => /(유니클로|자라|zara|에잇세컨즈|스파오|탑텐|나이키|아디다스|뉴발란스|백화점|아울렛|스타필드)/i.test(lo) },
+    { cat: "술/유흥", sub: "술집", test: (_raw, lo) => /(호프|포차|이자카야|주점|맥주|소주|와인바|칵테일|펍)/i.test(lo) },
+    { cat: "식비", sub: "외식", test: (_raw, lo) => /(써브웨이|서브웨이|맥도날드|버거킹|롯데리아|kfc|맘스터치|국밥|김밥|분식|떡볶이|치킨|피자|족발|보쌈|삼겹|갈비|한우|식당|반점|짜장|짬뽕|초밥|스시|라멘|돈까스|돈가스|칼국수|냉면|쌀국수|마라탕|샤브|부대찌개|순두부|설렁탕|곰탕|해장국|감자탕|마트|이마트|홈플러스|롯데마트|하나로마트|배달의민족|요기요|쿠팡이츠)/i.test(lo) },
+    { cat: "가족/용돈", sub: "용돈", test: (raw) => raw.includes("김주희") }
+];
+
+function pickTopCategory(matches) {
+    if (!matches.length) return null;
+    const catCount = new Map();
+    const subCount = new Map();
+    for (const r of matches) {
+        const cat = r.대분류;
+        const sub = String(r.소분류 || "미분류").trim() || "미분류";
+        catCount.set(cat, (catCount.get(cat) || 0) + 1);
+        const subKey = `${cat}||${sub}`;
+        subCount.set(subKey, (subCount.get(subKey) || 0) + 1);
+    }
+    let topCat = "";
+    let topCnt = 0;
+    for (const [c, cnt] of catCount.entries()) {
+        if (cnt > topCnt) { topCat = c; topCnt = cnt; }
+    }
+    let topSub = "미분류";
+    let topSubCnt = 0;
+    for (const [k, cnt] of subCount.entries()) {
+        if (k.startsWith(`${topCat}||`) && cnt > topSubCnt) {
+            topSubCnt = cnt;
+            topSub = k.split("||")[1] || "미분류";
+        }
+    }
+    return { cat: topCat, sub: topSub, ratio: topCnt / matches.length };
+}
+
+// 실시간 임시 거래(미분류 지출)를 과거 이력 → 한국 업종 키워드 순으로 자동 분류
+// 수동분류는 false로 유지해 월말 뱅크샐러드 공식 분류 교체를 방해하지 않는다
+export function inferRealtimeCategory(tx, existingTxs = []) {
+    if (!tx || tx.타입 !== "지출") {
+        return { matched: false, source: "already_classified" };
+    }
+    if (tx.대분류 && tx.대분류 !== "미분류") {
+        return { matched: false, source: "already_classified" };
+    }
+    const rawName = String(tx.내용 || "").trim();
+    const targetCompact = compactMerchantForMatch(rawName);
+    if (!targetCompact) return { matched: false, source: "empty" };
+
+    const history = (Array.isArray(existingTxs) ? existingTxs : []).filter((r) =>
+        r &&
+        r.실시간임시 !== true &&
+        r.타입 === "지출" &&
+        r.대분류 &&
+        r.대분류 !== "미분류" &&
+        r.대분류 !== "기타"
+    );
+
+    // 2a. 과거 거래처 정확 일치
+    const exactMatches = history.filter((r) => compactMerchantForMatch(r.내용) === targetCompact);
+    const exactTop = pickTopCategory(exactMatches);
+    if (exactTop) {
+        tx.대분류 = exactTop.cat;
+        tx.소분류 = exactTop.sub;
+        return { matched: true, source: "history_exact", cat: exactTop.cat, sub: exactTop.sub };
+    }
+
+    // 2b. 카드 푸시 뒷글자 잘림 대응 접두사 일치 (3자 이상 · 과반 일치)
+    if (targetCompact.length >= 3) {
+        const prefixMatches = history.filter((r) => {
+            const hc = compactMerchantForMatch(r.내용);
+            return hc.length >= 3 && (hc.startsWith(targetCompact) || targetCompact.startsWith(hc));
+        });
+        const prefixTop = pickTopCategory(prefixMatches);
+        if (prefixTop && prefixTop.ratio >= 0.5) {
+            tx.대분류 = prefixTop.cat;
+            tx.소분류 = prefixTop.sub;
+            return { matched: true, source: "history_prefix", cat: prefixTop.cat, sub: prefixTop.sub };
+        }
+    }
+
+    // 3. 한국 업종 키워드 사전
+    const loName = rawName.toLowerCase();
+    for (const rule of RT_KEYWORD_RULES) {
+        if (rule.test(rawName, loName)) {
+            tx.대분류 = rule.cat;
+            tx.소분류 = rule.sub;
+            return { matched: true, source: "keyword", cat: rule.cat, sub: rule.sub };
+        }
+    }
+
+    // 4. 불확실한 상호는 미분류 유지
+    return { matched: false, source: "unmatched" };
+}
